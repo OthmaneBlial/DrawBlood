@@ -169,7 +169,7 @@ fn label_lines(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font) -> Vec
 }
 
 fn caption(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection) {
-    if c.label.is_empty() || p.size * t.z < 5.5 || p.ink.a <= 0.0 { return }
+    if c.label.is_empty() || p.size * t.z < 3.75 || p.ink.a <= 0.0 { return }
     let size = std.num.min(180.0, p.size * t.z)
     let face = if p.bold { ui.FACE_BOLD } else { ui.FACE_REGULAR }
     let font = ui.Font.aligned(size, face, p.align)

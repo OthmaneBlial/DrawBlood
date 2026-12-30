@@ -87,3 +87,10 @@ test "HTML block attributes preserve line breaks and literal comparisons" {
     let html = r#"First<div style="color:red">Second</div><BR/>0 < 5 &amp; 10 > 2"#
     assert plain_label(html) == "First\nSecond\n0 < 5 & 10 > 2"
 }
+
+test "alpha applies after style colors and stencil placeholders leave underlying shapes visible" {
+    let p = paint_style("opacity=50;strokeOpacity=80;fillOpacity=40;fillColor=black;")
+    assert p.fill.a == 0.2 && p.line.a == 0.4 && !p.partial
+    let placeholder = paint_style("shape=customStencil;fillColor=black;")
+    assert placeholder.partial && placeholder.fill.a < 0.2
+}
