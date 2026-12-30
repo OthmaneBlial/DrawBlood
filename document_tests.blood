@@ -82,3 +82,20 @@ test "percent escapes can straddle either side of a decoding boundary" {
         assert graph.cells.len() == 1 && graph.cells[0].id == "ok"
     }
 }
+
+test "long comments and CDATA can span multiple reads without indexing embedded page tags" {
+    provide { std.sys.MemFs, Deflate } {
+        let data = std.bytes.Bytes.with_capacity(4 * CHUNK + 512)
+        data.push_str("<mxfile><!--")
+        data.resize(2 * CHUNK - 2, ' ')
+        data.push_str("--><diagram><![CDATA[<mxGraphModel><root/><!--<diagram/>-->")
+        data.resize(4 * CHUNK - 16, ' ')
+        data.push_str("</mxGraphModel>]]></diagram></mxfile>")
+        std.sys.Fs.write("long.drawio", data.into_vec())?
+        let book = catalog("long.drawio")?
+        assert book.pages.len() == 1
+        assert book.load(0)?.cells.is_empty()
+        std.sys.write_text("bad.drawio", "<mxfile><diagram/><![CDATA[")?
+        assert (try catalog("bad.drawio")) is .Err(.Format)
+    }
+}

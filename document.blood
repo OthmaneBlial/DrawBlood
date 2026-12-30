@@ -26,23 +26,31 @@ fn attr(t: xml.Token, b: [u8], key: str) -> str {
 
 // Only outer tags need parsing here. Skip comments, processing instructions and
 // CDATA so literal page markers inside them never become file offsets.
-fn index_chunk(mut book: Book, b: [u8], base: u64) -> u64 fails { Problem } {
+fn index_chunk(mut book: Book, b: [u8], base: u64, mut stop: str) -> u64 fails { Problem } {
     let pos: u64 = 0
     let final = base + b.len() == book.stamp.len
     while pos < b.len() {
+        if !stop.is_empty() {
+            let at = b.find(pos, b.len(), stop)
+            if at == b.len() {
+                if final { fail .Format }
+                // Only a possible split terminator needs to be read again.
+                return b.len() - stop.len() + 1
+            }
+            pos = at + stop.len()
+            stop = ""
+            continue
+        }
         let i = b.find_byte(pos, b.len(), '<')
         if i == b.len() { break }
         let tail = b[i..]
         if !final && tail.len() < 16 { return i }
         pos = i + 1
         if tail.starts_with("<!") || tail.starts_with("<?") {
-            let stop = if tail.starts_with("<!--") { "-->" }
-                else if tail.starts_with("<![CDATA[") { "]]>" }
-                else if tail.starts_with("<?") { "?>" }
-                else { fail .Format }
-            let at = b.find(pos, b.len(), stop)
-            if at == b.len() { return i }
-            pos = at + stop.len()
+            if tail.starts_with("<!--") { stop = "-->"; pos = i + 4 }
+            else if tail.starts_with("<![CDATA[") { stop = "]]>"; pos = i + 9 }
+            else if tail.starts_with("<?") { stop = "?>"; pos = i + 2 }
+            else { fail .Format }
             continue
         }
         let raw = book.pages.is_empty() && tail.starts_with("<mxGraphModel")
@@ -81,14 +89,15 @@ fn catalog(path: str) -> Book needs { std.sys.Fs } fails { Problem } {
     if !(stamp.kind is .File) { fail .File }
     let book = Book { path: path.clone(), stamp, pages: [] }
     let offset: u64 = 0
+    let stop = ""
     while offset < stamp.len {
         let count = std.num.min(stamp.len - offset, CHUNK)
         let chunk = std.sys.Fs.read_exact_at(fd, offset, count) catch { _ => fail .File }
-        let used = index_chunk(mut book, chunk, offset)?
+        let used = index_chunk(mut book, chunk, offset, mut stop)?
         if used == 0 { fail .Format }
         offset += used
     }
-    if book.pages.is_empty() || book.pages[book.pages.len() - 1].end == 0 { fail .Format }
+    if !stop.is_empty() || book.pages.is_empty() || book.pages[book.pages.len() - 1].end == 0 { fail .Format }
     book
 }
 
@@ -198,6 +207,8 @@ fn Book.read(book: Book, page: u64) -> Graph needs { std.sys.Fs, Deflate } fails
     let bytes = if size == head.len() { move head } else {
         std.sys.Fs.read_exact_at(fd, start, size) catch { _ => fail .File }
     }
+    let after = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
+    if after != stamp { fail .Changed }
     let data = bytes.view_of().trim_ascii()
     if data.is_empty() { fail .Format }
     if data.starts_with("<![CDATA[") && data.ends_with("]]>") {
