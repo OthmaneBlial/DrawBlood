@@ -98,6 +98,7 @@ fn miniature(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
 
 fn warning(c: Cell, paint: Paint) -> str {
     if c.hidden { return "Missing endpoint" }
+    if c.unresolved { return "Unresolved placeholder" }
     if c.collapsed { return "Collapsed group" }
     if paint.image { return "Image omitted" }
     if paint.shape is .Unknown { return "Unsupported shape" }

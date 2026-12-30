@@ -17,6 +17,27 @@ test "late repeating styles still share paint after the lookup table fills" {
     assert first == again && m.styles.len() == 1 && m.g.paints[first].rounded
 }
 
+test "search resolves enabled labels using local and inherited object data exactly once" {
+    let g = parse(r#"<mxGraphModel><root>
+        <UserObject id="child" name="Équipe" role="%name%" placeholders="1"
+            label="&lt;b&gt;%name%&lt;/b&gt; · %subnet%.2 · %role%">
+            <mxCell parent="group" style="html=1;" vertex="1"/>
+        </UserObject>
+        <object id="group" name="Ignored" subnet="192.168.3" label="%name%"><mxCell vertex="1"/></object>
+        <object id="date" placeholders="1" label="50% of %date%"><mxCell vertex="1"/></object>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    assert g.cells[0].label == "Équipe · 192.168.3.2 · %name%" && !g.cells[0].unresolved
+    assert search(g, "192.168.3.2").len() == 1
+    assert g.cells[1].label == "%name%" && !g.cells[1].partial
+    assert g.cells[2].label == "50% of %date%" && g.cells[2].partial
+    assert warning(g.cells[2], g.paints[g.cells[2].style]) == "Unresolved placeholder"
+    let m = Builder {}
+    m.g.cells.push(Cell { label: "%name%" })
+    let budget: u64 = 4
+    assert (try m.expand(0, mut budget)) is .Err(.Limit)
+}
+
 test "out-of-order group members, object labels, detached ends and waypoints" {
     let g = parse(r#"<mxGraphModel><root>
         <mxCell id="0"/><mxCell id="1" parent="0"/>

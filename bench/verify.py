@@ -7,6 +7,7 @@ from itertools import pairwise
 import json
 import math
 from pathlib import Path
+import re
 import subprocess
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
@@ -90,9 +91,24 @@ def verify(path, inspector="build/inspect"):
             if json.loads(proc.stdout.readline()) != ["page", counts["pages"]]:
                 raise AssertionError(("page boundary", counts["pages"]))
             nodes = {}
+            objects = {}
             for obj in page:
                 cell = obj if obj.tag == "mxCell" else obj.find("mxCell")
-                nodes[obj.get("id", cell.get("id"))] = cell, obj.get("label", cell.get("value", ""))
+                key = obj.get("id", cell.get("id"))
+                nodes[key] = cell, obj.get("label", cell.get("value", ""))
+                if obj is not cell:
+                    objects[key] = obj.attrib
+
+            def substitute(match):
+                owner = key
+                while owner in nodes:
+                    fields = objects.get(owner, {})
+                    if match[1] in fields:
+                        counts["substitutions"] += 1
+                        return fields[match[1]]
+                    owner = nodes[owner][0].get("parent")
+                counts["unresolved placeholders"] += 1
+                return match[0]
 
             def visible(cell):
                 if cell.get("visible") == "0":
@@ -142,6 +158,8 @@ def verify(path, inspector="build/inspect"):
                     parser.feed(text)
                     parser.close()
                     text = parser.text
+                if objects.get(key, {}).get("placeholders") == "1":
+                    text = re.sub(r"%([\w.:-]+)%", substitute, text)
                 if actual[:2] != [key, text]:
                     raise AssertionError((key, text, actual[:2]))
                 if cell.get("edge") == "1":
