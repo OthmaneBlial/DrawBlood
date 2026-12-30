@@ -17,7 +17,10 @@ static size_t firstCommand, commandCount;
 }
 
 - (void)add:(NSString *)label key:(NSString *)key to:(NSMenu *)menu {
-    NSMenuItem *item = [menu addItemWithTitle:label action:@selector(selectCommand:) keyEquivalent:key];
+    // Let pkg/ui receive repeated zoom keys directly. AppKit otherwise waits
+    // for the menu highlight on each step before the next frame can appear.
+    BOOL zoom = [key isEqualToString:@"+"] || [key isEqualToString:@"-"];
+    NSMenuItem *item = [menu addItemWithTitle:label action:@selector(selectCommand:) keyEquivalent:zoom ? @"" : key];
     item.target = self;
     item.tag = [key characterAtIndex:0];
 }
