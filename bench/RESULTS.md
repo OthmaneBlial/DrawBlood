@@ -83,11 +83,27 @@ the plain grid. For the compressed file it took 1,065 ms and peaked at
 261.3 MiB. These were medians of three runs per file on the same Mac.
 The [profile](PROFILE.md) separates reader memory from drawing costs.
 
-The first version gave 60 updates in three seconds on each input.
-Adding menu shortcuts introduced a regression. In a separate five-second
-capture, 3,893 of 4,151 main-thread samples were in AppKit's repeated
-menu-item throttle. [The fix](https://github.com/OthmaneBlial/DrawBlood/commit/6ed2de8669fd4ff24b549596b30d81a8d5260bd3)
-keeps the menu actions and lets the Blood event loop handle the keys.
+### Where the two-second pause came from
+
+The first version gave 60 visible changes in three seconds on each input.
+When we added native menu shortcuts, the first zoom still worked. Holding
+a steady rhythm of zoom commands made the picture stop moving.
+
+| Keyboard path on the 100k XML grid | Completed runs | Updates in 3 s | Longest pause |
+|---|---:|---:|---:|
+| [AppKit menu shortcuts](results/zoom-menu.jsonl) | 3 | 11 | 2,439 ms |
+| [Direct key handling, first check](results/shortcut-probe.jsonl) | 1 | 60 | 74 ms |
+
+In a separate five-second capture, **3,893 of 4,151 main-thread samples**
+were in AppKit's repeated menu-item throttle. [The fix](https://github.com/OthmaneBlial/DrawBlood/commit/6ed2de8669fd4ff24b549596b30d81a8d5260bd3)
+keeps clickable menu actions and lets Blood receive the zoom keys directly.
+The [next two profiles](PROFILE.md#live-allocator-snapshots) contained no
+samples in that throttle.
+
+The first check after the fix is a single observation. The menu row gives
+medians. [Four interrupted probes](results/interrupted.jsonl) lost the
+foreground during calibration and follow-up checks. They are excluded
+from both rows.
 
 ## Inputs
 

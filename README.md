@@ -28,6 +28,10 @@ and draw.io Desktop 33.0.9 on one Mac. Another draw.io run timed out at
 90 seconds. Both windows measured 1180 × 760 pt. DrawBlood starts with a
 readable section at 100%. The editor starts at 1%.
 
+The zoom trace caught a two-second pause in the menu shortcuts.
+[The first run after the fix](bench/RESULTS.md#where-the-two-second-pause-came-from)
+showed 60 updates in three seconds. The chart keeps the original three runs.
+
 [See the timed frames](bench/RESULTS.md#the-frames-we-timed) · [Trial records](bench/results/windows.jsonl) · [Repeat the comparison](bench/README.md#window-measurements)
 
 ## Why Blood?
