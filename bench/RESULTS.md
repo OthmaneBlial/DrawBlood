@@ -30,6 +30,25 @@ python3 bench/report.py bench/results/windows*.jsonl
 python3 bench/chart.py > build/Benchmark.svg
 ```
 
+## The frames we timed
+
+These are the two frames recorded by the meter in the run with the
+median time to first zoom for each application. The timestamps start at
+process launch. Both windows opened the same `grid.drawio`. Click a frame
+to inspect it at full size.
+
+| First diagram | First visible zoom |
+|---|---|
+| **DrawBlood · 502 ms** | **DrawBlood · 596 ms** |
+| ![DrawBlood at 100% showing the first rows](results/frames/drawblood-open.png) | ![DrawBlood showing the same rows at 125%](results/frames/drawblood-zoom.png) |
+| **draw.io Desktop · 42,987 ms** | **draw.io Desktop · 46,474 ms** |
+| ![draw.io showing the grid at 1%](results/frames/drawio-open.png) | ![draw.io at 2% with a taller grid](results/frames/drawio-zoom.png) |
+
+DiaCraft displayed a [memory error](results/frames/diacraft-error.png)
+instead of the grid. We captured that message separately during its
+second attempt. The [raw records](results/windows.jsonl) identify the
+completed pairs as DrawBlood trial 2 and draw.io trial 3.
+
 ## What the numbers mean
 
 Each column reports the median of completed trials. The raw records include
