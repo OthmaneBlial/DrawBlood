@@ -7,6 +7,21 @@ const HAIR: u32 = 0xe0e1e6
 const PAPER: u32 = 0xffffff
 const PANEL: u32 = 0xf3f4f7
 
+fn grouped(n: u64) -> str {
+    let digits = "$n"
+    if n < 1000 { return digits }
+    let out = ""
+    for i in 0u64..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i+1])
+    }
+    out
+}
+
+fn counted(n: u64, name: str) -> str {
+    if n == 1 { "1 $name" } else { "${grouped(n)} ${name}s" }
+}
+
 fn fixed(n: f32) -> ui.Sizing { .Fixed { pt: n } }
 
 fn type_style(mut v: ui.View<Msg>, size: f32, color: u32, face: u8 = ui.FACE_REGULAR) -> ui.StyleId {
@@ -89,7 +104,7 @@ fn find_field(mut v: ui.View<Msg>, s: Viewer, width: f32) {
         if s.query.is_empty() {
             v.text("hint", "⌘F", type_style(mut v, 11.0, MUTED, ui.FACE_MEDIUM))
         } else {
-            let status = if s.hits.is_empty() { "No matches" } else { "${s.cursor + 1}/${s.hits.len()}" }
+            let status = if s.hits.is_empty() { "No matches" } else { "${grouped(s.cursor + 1)}/${grouped(s.hits.len())}" }
             v.text("matches", status, type_style(mut v, 11.0, MUTED))
             icon_button(mut v, "clear", "xmark.circle.fill", "Clear search", .Escape, 13.0, 18.0)
         }
@@ -160,12 +175,12 @@ fn status_bar(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
         v.text("mode", "Read only", st)
         spacer(mut v, "sep", fixed(if s.sidebar { 134.0 } else { 12.0 }), fixed(1.0))
         symbol(mut v, "shapes", "square.on.square", MUTED, 12.0)
-        v.text("blocks", "${s.graph.blocks} blocks", st)
+        v.text("blocks", counted(s.graph.blocks, "block"), st)
         spacer(mut v, "gap", fixed(9.0), fixed(1.0))
         symbol(mut v, "edges", "arrow.triangle.branch", MUTED, 12.0)
-        v.text("connectors", "${s.graph.edges} connectors", st)
+        v.text("connectors", counted(s.graph.edges, "connector"), st)
         spacer(mut v, "push", .Fill, fixed(1.0))
-        if !s.query.is_empty() {
+        if s.hits.len() > 1 {
             icon_button(mut v, "prev", "chevron.up", "Previous match", .Match(false), 12.0, 22.0)
             icon_button(mut v, "next", "chevron.down", "Next match", .Match(true), 12.0, 22.0)
         }
@@ -175,8 +190,7 @@ fn status_bar(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
             v.row("notes", ui.Box { w: .Hug, h: fixed(26.0), align: .Center, gap: 6.0, pad: ui.Insets.xy(8.0, 0.0),
                 style: tap_style(mut v) }) { mut v =>
                 symbol(mut v, "flag", "exclamationmark.triangle", 0x97601b, 12.5)
-                let count = s.graph.partial
-                let label = if count == 1 { "1 simplified element" } else { "$count simplified elements" }
+                let label = counted(s.graph.partial, "simplified element")
                 v.text("note", label, type_style(mut v, 12.0, 0x875018, ui.FACE_MEDIUM))
                 symbol(mut v, "more", "chevron.right", 0x875018, 9.0)
             }

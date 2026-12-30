@@ -69,7 +69,20 @@ fn warning(c: Cell, paint: Paint) -> str {
     "Partial style"
 }
 
+fn short_name(c: Cell) -> str {
+    if c.label.is_empty() { return c.id.clone() }
+    c.label[..c.label.floor_char_boundary(std.num.min(256u64, c.label.len()))].clone().replace("\n", " ")
+}
+
+fn row_name(g: Graph, c: Cell) -> str {
+    if c.label.is_empty() && c.kind is .Edge && c.source != NONE && c.target != NONE {
+        return "${short_name(g.cells[c.source])} → ${short_name(g.cells[c.target])}"
+    }
+    short_name(c)
+}
+
 fn navigation(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
+    let matches = results(s)
     let n = nav_count(s)
     let rows = nav_rows(size)
     let first = std.num.min((s.scroll / 38.0).round().to_u64(), n - std.num.min(n, rows))
@@ -77,27 +90,45 @@ fn navigation(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
     let .Some(book) = s.book else { return }
     let h = nav_height(size)
     v.col("list", ui.Box { h: .Fill, gap: 2.0, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        if matches && n == 0 {
+            v.col("empty", ui.Box { pad: ui.Insets.xy(11.0, 7.0), gap: 5.0 }) { mut v =>
+                v.text("label", "No matches on this page", type_style(mut v, 12.5, INK, ui.FACE_MEDIUM))
+                v.text("hint", "Try a shorter search.", type_style(mut v, 12.0, MUTED))
+            }
+        }
         if n > rows {
             let frac = rows.to_f32() / n.to_f32()
-            let top = first.to_f32() / n.to_f32() * h
-            quad(mut v, ui.Rect.new(RAIL - 27.0, top, 3.0, std.num.max(h * frac, 12.0)), rgb(0xb5b7c1), 1.5)
+            let length = std.num.max(h * frac, 12.0)
+            let top = first.to_f32() / (n - rows).to_f32() * (h - length)
+            quad(mut v, ui.Rect.new(RAIL - 27.0, top, 3.0, length), rgb(0xb5b7c1), 1.5)
         }
         for i in first..end {
-            let selected = if s.details { s.selected == s.warnings[i].to_u64() } else { i == s.page }
+            let cell = if s.details { s.warnings[i].to_u64() } else if matches { s.hits[i].to_u64() } else { NONE }
+            let name = if cell == NONE { "" } else { row_name(s.graph, s.graph.cells[cell]) }
+            let selected = if cell != NONE { s.selected == cell } else { i == s.page }
             let ink = if selected { RED } else { INK }
             let weight = if selected { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM }
             let font = ui.Font.sized(13.0, weight)
             v.row_ix(i, ui.Box { w: fixed(RAIL - 28.0), h: fixed(36.0), align: .Center, gap: 10.0,
                     pad: ui.Insets.xy(11.0, 0.0), style: tap_style(mut v, selected) }) { mut v =>
-                if s.details {
-                    let c = s.graph.cells[s.warnings[i].to_u64()]
-                    symbol(mut v, "warn", "exclamationmark.triangle", 0x996016, 14.0)
-                    let why = warning(c, s.graph.paints[c.style])
-                    let name = if c.label.is_empty() { c.id.clone() } else { c.label.replace("\n", " ") }
-                    v.col("info", ui.Box { gap: 1.0 }) { mut v =>
+                if cell != NONE {
+                    let c = s.graph.cells[cell]
+                    if s.details {
+                        symbol(mut v, "warn", "exclamationmark.triangle", 0x996016, 14.0)
+                        let why = warning(c, s.graph.paints[c.style])
+                        v.col("info", ui.Box { gap: 1.0 }) { mut v =>
+                            let label = trim_label(mut v, name, 153.0, font)
+                            v.text("what", label, type_style(mut v, 12.0, ink, weight))
+                            v.text("why", why, type_style(mut v, 10.5, MUTED))
+                        }
+                    } else {
+                        let p = s.graph.paints[c.style]
+                        let icon = if c.kind is .Edge { "arrow.up.right" }
+                            else if p.shape is .Text { "text.alignleft" }
+                            else { "square" }
+                        symbol(mut v, "kind", icon, if selected { RED } else { MUTED }, 13.0)
                         let label = trim_label(mut v, name, 153.0, font)
-                        v.text("what", label, type_style(mut v, 12.0, ink, weight))
-                        v.text("why", why, type_style(mut v, 10.5, MUTED))
+                        v.text("hit", label, type_style(mut v, 13.0, ink, weight))
                     }
                 } else {
                     let number = if i < 9 { "0${i + 1}" } else { "${i + 1}" }
@@ -106,7 +137,10 @@ fn navigation(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
                     v.text("name", title, type_style(mut v, 13.0, ink, weight))
                 }
             }
-            if s.details { v.on_click(.Reveal(s.warnings[i].to_u64())) }
+            if cell != NONE {
+                v.on_click(if matches { .Hit(i) } else { .Reveal(cell) })
+                v.describe_click_label(name)
+            }
             else { v.on_click(.Page(i)); v.describe_click_label(book.pages[i].name) }
         }
     }
@@ -120,10 +154,12 @@ fn sidebar(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
             style: v.style(ui.Style { bg: .Some(rgb(PANEL)) }) }) { mut v =>
         quad(mut v, ui.Rect.new(RAIL - 1.0, 0.0, 1.0, size.h), rgb(HAIR))
         v.row("heading", ui.Box { h: fixed(44.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            v.text("name", if s.details { "Rendering notes" } else { "Pages" }, type_style(mut v, 14.0, INK, ui.FACE_SEMIBOLD))
-            v.text("count", "${nav_count(s)}", type_style(mut v, 12.0, MUTED, ui.FACE_MEDIUM))
+            v.text("name", if s.details { "Rendering notes" } else if results(s) { "Matches" } else { "Pages" }, type_style(mut v, 14.0, INK, ui.FACE_SEMIBOLD))
+            v.text("count", grouped(nav_count(s)), type_style(mut v, 12.0, MUTED, ui.FACE_MEDIUM))
             spacer(mut v, "gap", .Fill, fixed(1.0))
-            if s.details { icon_button(mut v, "close", "xmark", "Back to pages", .Details, 12.0, 24.0) }
+            if s.details || results(s) {
+                icon_button(mut v, "close", "xmark", "Close list", if s.details { .Details } else { .Escape }, 12.0, 24.0)
+            }
         }
         navigation(mut v, s, size)
         v.col("navigator", ui.Box { h: fixed(174.0), gap: 11.0, justify: .End, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>

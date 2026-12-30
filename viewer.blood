@@ -7,7 +7,7 @@ const WIDTH: f32 = 1180.0
 const HEIGHT: f32 = 760.0
 
 enum Msg {
-    Sidebar, Open, Page(u64), Previous, Next, Fit, Actual, Zoom(f32), Find, Query(str), Match(bool),
+    Sidebar, Open, Page(u64), Previous, Next, Fit, Actual, Zoom(f32), Find, Query(str), Match(bool), Hit(u64),
     Escape, Details, Reveal(u64), Drag(ui.canvas.Pt), Finish(ui.canvas.Pt), Release, Pan(f32, f32),
     Magnify(f32, f32, f32), Locate(f32, f32), Scroll(f32)
 }
@@ -88,23 +88,40 @@ fn Viewer.reveal(mut s: Viewer, i: u64) {
     s.camera = Camera { x: at.x, y: at.y, zoom: std.num.max(1.0, s.camera.zoom) }
 }
 
+fn Viewer.show_row(mut s: Viewer, index: u64) {
+    let y = index.to_f32() * 38.0
+    s.scroll = std.num.clamp(s.scroll, std.num.max(0.0, y + 38.0 - nav_height(s.size)), y)
+}
+
+fn Viewer.hit(mut s: Viewer, index: u64) {
+    if index >= s.hits.len() { return }
+    s.details = false
+    s.cursor = index
+    let i = s.hits[index].to_u64()
+    s.reveal(i)
+    s.show_row(index)
+}
+
 fn Viewer.find(mut s: Viewer) {
+    s.details = false
     s.hits = search(s.graph, s.query)
     s.cursor = 0
     s.selected = NONE
-    if !s.hits.is_empty() { let id = s.hits[0].to_u64(); s.reveal(id) }
+    if !s.hits.is_empty() { s.hit(0) }
+    else { s.show_row(s.page) }
 }
 
 fn Viewer.advance(mut s: Viewer, forward: bool) {
     let n = s.hits.len()
     if n == 0 { return }
-    s.cursor = if forward { (s.cursor + 1) % n } else { (s.cursor + n - 1) % n }
-    let i = s.hits[s.cursor].to_u64()
-    s.reveal(i)
+    let next = if forward { (s.cursor + 1) % n } else { (s.cursor + n - 1) % n }
+    s.hit(next)
 }
 
+fn results(s: Viewer) -> bool { !s.details && !s.query.trim().is_empty() }
+
 fn nav_count(s: Viewer) -> u64 {
-    if s.details { s.warnings.len() } else { s.count() }
+    if s.details { s.warnings.len() } else if results(s) { s.hits.len() } else { s.count() }
 }
 
 fn nav_rows(size: ui.Size) -> u64 { std.num.max(1.0, (size.h - 244.0) / 38.0).to_u64() }
@@ -135,6 +152,7 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Find => cmds.focus(ui.key("window").child("toolbar").child("find").child("query"))
         .Query(value) => { s.query = move value; s.find() }
         .Match(forward) => s.advance(forward)
+        .Hit(i) => s.hit(i)
         .Escape => {
             s.error = ""
             s.details = false
@@ -142,16 +160,17 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             s.find()
             cmds.focus(ui.Id.none())
         }
-        .Details => { s.sidebar = true; s.details = !s.details; s.scroll = 0.0 }
+        .Details => {
+            s.sidebar = true
+            s.details = !s.details
+            s.scroll = 0.0
+            if !s.details { s.show_row(if results(s) { s.cursor } else { s.page }) }
+        }
         .Reveal(i) => s.reveal(i)
         .Scroll(dy) => {
             let max = std.num.max(0.0, nav_count(s).to_f32() * 38.0 - nav_height(s.size))
             s.scroll = std.num.clamp(s.scroll + dy, 0.0, max)
         }
-    }
-    if s.pending != NONE {
-        let row = s.pending.to_f32() * 38.0
-        s.scroll = std.num.clamp(s.scroll, std.num.max(0.0, row + 38.0 - nav_height(s.size)), row)
     }
     move cmds
 }

@@ -50,3 +50,26 @@ test "switching pages evicts old cells and updates matches and incomplete render
         assert s.warnings.len() == 1
     }
 }
+
+test "the matches list follows keyboard and pointer selection across the page" {
+    let s = Viewer { size: ui.Size { w: 600.0, h: 500.0 } }
+    for i in 0u64..25u64 {
+        let area = ui.Rect.new(100.0 * i.to_f32(), 60.0, 80.0, 40.0)
+        s.graph.cells.push(Cell { kind: .Vertex, label: "Server $i", area })
+    }
+    s.query = "server"
+    s.find()
+    assert results(s) && nav_count(s) == 25 && s.cursor == 0
+    s.hit(18)
+    assert s.selected == 18 && s.camera.x == 1840.0 && s.scroll > 0.0
+    s.hit(0)
+    s.advance(false)
+    assert s.cursor == 24 && s.camera.x == 2440.0
+    s.advance(true)
+    assert s.cursor == 0 && s.scroll == 0.0
+    s.query = ""
+    s.find()
+    assert !results(s) && s.selected == NONE
+    assert counted(100000, "block") == "100,000 blocks"
+    assert counted(1, "connector") == "1 connector"
+}
