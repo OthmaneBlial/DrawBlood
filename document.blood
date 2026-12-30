@@ -92,18 +92,46 @@ fn catalog(path: str) -> Book needs { std.sys.Fs } fails { Problem } {
     book
 }
 
-fn decode_page(b: [u8]) -> Vec<u8> fails { Problem } {
-    let data = b.trim_ascii()
-    if data.starts_with("&lt;") { return std.bytes.of_str(xml.decode(data)) }
+fn base64_page(data: [u8]) -> Vec<u8> fails { Problem } {
+    let alphabet = if data.len() % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
+    if (try std.enc.base64_decode_vec(data, alphabet)) is .Ok(bytes) { return bytes }
     let compact = Vec.with_capacity<u8>(data.len())
     for byte in data {
         if !std.text.is_ascii_space(byte) { compact.push(byte) }
     }
-    let alphabet = if compact.len() % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
-    let deflated = std.enc.base64_decode_vec(compact, alphabet) catch { _ => fail .Compression }
-    let inflated = std.compress.deflate.inflate(deflated, max_out: MAX_PAGE) catch { _ => fail .Compression }
-    if inflated.view_of().trim_ascii_start().starts_with("<") { return inflated }
-    std.enc.percent_decode_bytes(inflated) catch { _ => fail .Compression }
+    let padded = if compact.len() % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
+    std.enc.base64_decode_vec(compact, padded) catch { _ => fail .Compression }
+}
+
+// Keep incomplete %XX escapes for the next chunk. The XML scanner can split UTF-8.
+fn encoded_xml(data: [u8]) -> Graph fails { Problem } {
+    let scratch = Vec.filled<u8>(std.num.min(XML_CHUNK, data.len()), 0)
+    let p = Parser {}
+    let pos: u64 = 0
+    while pos < data.len() {
+        let end = std.num.min(pos + XML_CHUNK, data.len())
+        if end < data.len() {
+            if data[end - 1] == '%' { end -= 1 }
+            else if data[end - 2] == '%' { end -= 2 }
+        }
+        let count = std.enc.percent_decode_into(data[pos..end], mut scratch) catch { _ => fail .Compression }
+        let chunk = scratch[..count]
+        if pos == 0 { p = parser(chunk, count * data.len() / end) }
+        p.feed(chunk, end == data.len())?
+        pos = end
+    }
+    p.finish()?
+}
+
+fn decode_page(b: [u8]) -> Graph fails { Problem } {
+    let data = b.trim_ascii()
+    if data.starts_with("&lt;") { return parse(xml.decode(data))? }
+    let deflated = base64_page(data)?
+    // Draw.io percent-escapes every tag before DEFLATE. Cap the initial reservation at 64 MiB.
+    let hint = std.num.min(67108864u64, deflated.len() * 32)
+    let inflated = std.compress.deflate.inflate(deflated, max_out: MAX_PAGE, size_hint: hint) catch { _ => fail .Compression }
+    if inflated.view_of().trim_ascii_start().starts_with("<") { return parse(inflated)? }
+    encoded_xml(inflated)?
 }
 
 fn Book.read(book: Book, page: u64) -> Graph needs { std.sys.Fs } fails { Problem } {
@@ -139,8 +167,8 @@ fn Book.read(book: Book, page: u64) -> Graph needs { std.sys.Fs } fails { Proble
     if data.starts_with("<![CDATA[") && data.ends_with("]]>") {
         let inner = data[9..data.len() - 3].trim_ascii()
         if inner.starts_with("<") { return parse(inner)? }
-        return parse(decode_page(inner)?)?
+        return decode_page(inner)?
     }
     if data.starts_with("<") { return parse(data)? }
-    parse(decode_page(data)?)?
+    decode_page(data)?
 }

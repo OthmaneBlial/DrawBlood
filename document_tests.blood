@@ -23,8 +23,10 @@ test "catalog reads only the requested page, with comments and Unicode page name
 test "raw deflate and encodeURIComponent preserve spaces, Unicode and literal plus" {
     let encoded = "UzV2zq1wL0osyPDNT0nNUTV2VTV2LsrPL4GwciucU3NyVI0MMlNUjV1UjYwMgBjILUvMKU2FiKi6Gahauqk6Wqo6WQBlHFVBapyApBNYqRvEICADYSqQg2YpAA=="
     let page = decode_page(encoded)?
-    assert std.bytes.eq(page, r#"<mxGraphModel><root><mxCell id="0" value="🩸 A + B"/></root></mxGraphModel>"#)
-    assert std.bytes.eq(decode_page("&lt;mxGraphModel/&gt;")?, "<mxGraphModel/>")
+    assert page.cells.len() == 1 && page.cells[0].label == "🩸 A + B"
+    assert decode_page("&lt;mxGraphModel&gt;&lt;root/&gt;&lt;/mxGraphModel&gt;")?.cells.is_empty()
+    assert decode_page("${encoded[..20]}\n${encoded[20..]}")?.cells.len() == 1
+    assert (try encoded_xml("%3CmxGraphModel%3E%2")) is .Err(.Compression)
 }
 
 test "a page tag can cross a catalog chunk boundary" {
@@ -61,5 +63,17 @@ test "the page reader preserves a UTF-8 attribute split across file reads" {
         std.sys.Fs.write("split.drawio", buf.into_vec())?
         let graph = catalog("split.drawio")?.load(0)?
         assert graph.cells.len() == 1 && graph.cells[0].label == "école & 東京"
+    }
+}
+
+
+test "percent escapes can straddle either side of a decoding boundary" {
+    for n in 1u64..=2u64 {
+        let page = std.bytes.Bytes.with_capacity(XML_CHUNK + 512)
+        page.push_str("%3CmxGraphModel%3E%3Croot%3E")
+        page.resize(XML_CHUNK - n, ' ')
+        page.push_str("%3CmxCell%20id%3D%22ok%22/%3E%3C/root%3E%3C/mxGraphModel%3E")
+        let graph = encoded_xml(page.into_vec())?
+        assert graph.cells.len() == 1 && graph.cells[0].id == "ok"
     }
 }
