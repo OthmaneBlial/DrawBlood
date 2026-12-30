@@ -1,0 +1,25 @@
+/// Render through the same pkg/ui Metal path without occupying the desktop.
+namespace drawblood.render
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 2 { return 2 }
+        let width = if args.len() > 3 { std.num.parse_f32(args[3]) ?? 1180.0 } else { drawblood.WIDTH }
+        let height = if args.len() > 4 { std.num.parse_f32(args[4]) ?? 760.0 } else { drawblood.HEIGHT }
+        let sh = ui.Window.open(width, height, "DrawBlood", .Light, .Headless {})
+        defer sh.close()
+        if !sh.is_open() { return 2 }
+        let scene = ui.Scene.open<drawblood.Msg>(256, width, height)
+        scene.prefer(.Instant)
+        let s = drawblood.Viewer {}
+        s.size = drawblood.canvas_size(width, height, true)
+        s.open(args[0])
+        if args.len() > 2 { s.pending = std.num.parse_u64(args[2]) ?? 0u64 }
+        s.load()
+        if !s.error.is_empty() { std.sys.Stdio.eprintln(s.error); return 1 }
+        let kind = scene.step_host_with(s, mut sh, drawblood.draw)
+        let _ = sh.present_offscreen(mut scene, kind, false)
+        if sh.screenshot(args[1]) { 0 } else { 1 }
+    }
+}

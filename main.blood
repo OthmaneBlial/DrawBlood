@@ -1,20 +1,58 @@
 namespace drawblood
 
-@derive(Copy, Eq) enum Msg { Close }
-@derive(Copy) struct Viewer {}
-
-fn draw(_s: Viewer, mut v: ui.View<Msg>) {
-    v.col("window", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(32.0) }) { mut v =>
-        v.label("DrawBlood")
-        v.label("A read-only workspace for draw.io diagrams")
-        v.button("close", "Close", .Close)
-    }
+extern service Mac {
+    fn prepare() = "db_prepare"
+    fn file(source: u32, mut dest: [u8]) -> u64 = "db_file"
+    fn pinch(mut x: f32, mut y: f32) -> f32 = "db_pinch"
 }
 
-fn on(mut _s: Viewer, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
-    match msg { .Close => cmds.quit() }
+fn file_path(source: u32) -> str needs { Mac } {
+    let path: [u8; 4096] = [0; 4096]
+    let n = Mac.file(source, mut path)
+    std.bytes.to_str(path[..n]) ?? ""
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.app.run("DrawBlood", 1120.0, 740.0, Viewer {}, draw, on) }
+    provide { ui.WindowHost, Mac, std.sys.Host } {
+        Mac.prepare()
+        let sh = ui.Window.open(WIDTH, HEIGHT, "DrawBlood", .Light, .Standard { unified_toolbar: true, min_w_pt: 820.0, min_h_pt: 500.0 })
+        defer sh.close()
+        if !sh.is_open() { return 2 }
+        let scene = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+        scene.prefer(.Instant)
+        let s = Viewer {}
+        let args = std.os.args()
+        let path = if !args.is_empty() && !args[0].starts_with("-psn_") { args[0].clone() } else { file_path(0) }
+        if path.is_empty() { path = file_path(2) }
+        if path.is_empty() && (std.sys.Fs.exists("examples/Dispatch.drawio") ?? false) { path = "examples/Dispatch.drawio" }
+        let ev: [ui.engine.HostEvent; 64] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 64]
+        loop {
+            if !path.is_empty() {
+                s.open(path)
+                scene.invalidate()
+            }
+            if s.pending != NONE {
+                s.load()
+                let _ = sh.set_title("${s.name} — DrawBlood")
+                scene.invalidate()
+            }
+            let x: f32 = 0.0
+            let y: f32 = 0.0
+            let factor = Mac.pinch(mut x, mut y)
+            if factor != 1.0 && x > rail_width(s.sidebar) && y > TOP {
+                s.camera.magnify(factor, x - rail_width(s.sidebar) - s.size.w / 2.0, y - TOP - s.size.h / 2.0)
+                scene.invalidate()
+            }
+            let kind = scene.step_host_with(s, mut sh, draw)
+            let active = scene.wants_frame()
+            if !(kind is .Idle) || sh.has_pending_submit() || sh.needs_active_disarm(active) {
+                let _ = sh.present(mut scene, kind, active)
+                if scene.rect_of(ui.key("window")) is .Some(r) { s.size = canvas_size(r.w, r.h, s.sidebar) }
+            }
+            if !sh.poll_inputs_with(80, mut ev, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
+            path = file_path(if s.opening { 1u32 } else { 0u32 })
+            s.opening = false
+        }
+        0
+    }
 }

@@ -3,9 +3,16 @@ Package {
     version: "0.1.0"
     toolchain: "0.0.27"
     entry: "drawblood.main"
+    ffi: .Some { value: Ffi {
+        symbols: ["db_prepare", "db_file", "db_pinch"]
+        macos: Link {
+            c_sources: ["mac/files.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AppKit", "UniformTypeIdentifiers"]
+        }
+    } }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
-        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
         Dep { name: "xml", source: .Blood }
         Dep { name: "html", source: .Blood }
     ]

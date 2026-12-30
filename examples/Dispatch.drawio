@@ -1,0 +1,211 @@
+<mxfile host="DrawBlood" compressed="false">
+  <diagram id="p1" name="Order routing">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="section" value="DISPATCH     /     01" vertex="1" parent="1" style="text;html=1;align=left;fontSize=11;fontColor=#BE2348;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="0" width="350" height="18" />
+        </mxCell>
+        <mxCell id="title" value="From checkout to delivery" vertex="1" parent="1" style="text;html=1;align=left;fontSize=29;fontColor=#202B42;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="22" width="840" height="46" />
+        </mxCell>
+        <mxCell id="sub" value="A stock check routes each paid order to the warehouse or the backorder queue." vertex="1" parent="1" style="text;html=1;align=left;fontSize=14;fontColor=#5F6C84;fontStyle=0;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="74" width="845" height="21" />
+        </mxCell>
+        <mxCell id="new" value="Order received" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#222D47;strokeColor=#222D47;strokeWidth=1.5;fontColor=#FFFFFF;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="0" y="175" width="146" height="55" />
+        </mxCell>
+        <mxCell id="paid" value="Confirm payment" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E4EDFF;strokeColor=#7198E7;strokeWidth=1.5;fontColor=#204689;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="204" y="175" width="146" height="55" />
+        </mxCell>
+        <mxCell id="stock" value="In stock?" vertex="1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF0D6;strokeColor=#DE994B;strokeWidth=1.5;fontColor=#78420A;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="413" y="148" width="152" height="109" />
+        </mxCell>
+        <mxCell id="reserve" value="Reserve items" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DFF6EF;strokeColor=#45A58D;strokeWidth=1.5;fontColor=#175E50;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="680" y="175" width="158" height="55" />
+        </mxCell>
+        <mxCell id="send" value="Ship order" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DFF6EF;strokeColor=#45A58D;strokeWidth=1.5;fontColor=#175E50;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="680" y="300" width="158" height="55" />
+        </mxCell>
+        <mxCell id="notify" value="Send tracking" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#222D47;strokeColor=#222D47;strokeWidth=1.5;fontColor=#FFFFFF;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="680" y="425" width="158" height="55" />
+        </mxCell>
+        <mxCell id="queue" value="Queue backorder" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE8ED;strokeColor=#D97590;strokeWidth=1.5;fontColor=#8E2542;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="408" y="300" width="162" height="55" />
+        </mxCell>
+        <mxCell id="supply" value="Request restock" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFE9FF;strokeColor=#9384D8;strokeWidth=1.5;fontColor=#493984;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="204" y="300" width="146" height="55" />
+        </mxCell>
+        <mxCell id="eta" value="Send estimate" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F4F7;strokeColor=#9CA7B8;strokeWidth=1.5;fontColor=#354259;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="0" y="300" width="146" height="55" />
+        </mxCell>
+        <mxCell id="new-paid" value="" edge="1" parent="1" source="new" target="paid" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="paid-stock" value="" edge="1" parent="1" source="paid" target="stock" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="stock-reserve" value="Yes" edge="1" parent="1" source="stock" target="reserve" style="endArrow=block;html=1;strokeColor=#217865;strokeWidth=1.6;fontSize=12;fontColor=#217865;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="reserve-send" value="" edge="1" parent="1" source="reserve" target="send" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="send-notify" value="" edge="1" parent="1" source="send" target="notify" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="stock-queue" value="No" edge="1" parent="1" source="stock" target="queue" style="endArrow=block;html=1;strokeColor=#AC3856;strokeWidth=1.6;fontSize=12;fontColor=#AC3856;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="queue-supply" value="" edge="1" parent="1" source="queue" target="supply" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="supply-eta" value="" edge="1" parent="1" source="supply" target="eta" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="supply-reserve" value="Stock replenished" edge="1" parent="1" source="supply" target="reserve" style="endArrow=block;html=1;strokeColor=#7561BC;strokeWidth=1.6;fontSize=12;fontColor=#7561BC;fontStyle=1;dashed=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="277" y="452.5" />
+              <mxPoint x="617" y="452.5" />
+              <mxPoint x="617" y="202.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p2" name="Warehouse">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="section" value="DISPATCH     /     02" vertex="1" parent="1" style="text;html=1;align=left;fontSize=11;fontColor=#BE2348;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="0" width="350" height="18" />
+        </mxCell>
+        <mxCell id="title" value="Picking and packing" vertex="1" parent="1" style="text;html=1;align=left;fontSize=29;fontColor=#202B42;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="22" width="840" height="46" />
+        </mxCell>
+        <mxCell id="sub" value="The packing station accepts a parcel only when its item count matches the order." vertex="1" parent="1" style="text;html=1;align=left;fontSize=14;fontColor=#5F6C84;fontStyle=0;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="74" width="845" height="21" />
+        </mxCell>
+        <mxCell id="aisle" value="" vertex="1" parent="1" style="group;">
+          <mxGeometry as="geometry" x="0" y="153" width="388" height="314" />
+        </mxCell>
+        <mxCell id="picktitle" value="PICKING" vertex="1" parent="aisle" style="text;html=1;align=left;fontSize=11;fontColor=#4A638A;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="18" y="11" width="145" height="30" />
+        </mxCell>
+        <mxCell id="pick" value="Pick items" vertex="1" parent="aisle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E4EDFF;strokeColor=#7198E7;strokeWidth=1.5;fontColor=#204689;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="24" y="72" width="146" height="55" />
+        </mxCell>
+        <mxCell id="scan" value="Scan each item" vertex="1" parent="aisle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E4EDFF;strokeColor=#7198E7;strokeWidth=1.5;fontColor=#204689;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="220" y="72" width="146" height="55" />
+        </mxCell>
+        <mxCell id="retry" value="Recount bin" vertex="1" parent="aisle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE8ED;strokeColor=#D97590;strokeWidth=1.5;fontColor=#8E2542;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="220" y="213" width="146" height="55" />
+        </mxCell>
+        <mxCell id="ok" value="Count OK?" vertex="1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF0D6;strokeColor=#DE994B;strokeWidth=1.5;fontColor=#78420A;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="445" y="198" width="160" height="109" />
+        </mxCell>
+        <mxCell id="pack" value="Seal parcel" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DFF6EF;strokeColor=#45A58D;strokeWidth=1.5;fontColor=#175E50;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="686" y="225" width="146" height="55" />
+        </mxCell>
+        <mxCell id="ready" value="Ready to ship" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#222D47;strokeColor=#222D47;strokeWidth=1.5;fontColor=#FFFFFF;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="686" y="366" width="146" height="55" />
+        </mxCell>
+        <mxCell id="pick-scan" value="" edge="1" parent="aisle" source="pick" target="scan" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="scan-ok" value="" edge="1" parent="1" source="scan" target="ok" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="ok-pack" value="Yes" edge="1" parent="1" source="ok" target="pack" style="endArrow=block;html=1;strokeColor=#217865;strokeWidth=1.6;fontSize=12;fontColor=#217865;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="ok-retry" value="No" edge="1" parent="1" source="ok" target="retry" style="endArrow=block;html=1;strokeColor=#AC3856;strokeWidth=1.6;fontSize=12;fontColor=#AC3856;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="525" y="393.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="retry-scan" value="" edge="1" parent="aisle" source="retry" target="scan" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="pack-ready" value="" edge="1" parent="1" source="pack" target="ready" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p3" name="Delivery updates">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="section" value="DISPATCH     /     03" vertex="1" parent="1" style="text;html=1;align=left;fontSize=11;fontColor=#BE2348;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="0" width="350" height="18" />
+        </mxCell>
+        <mxCell id="title" value="Tracking a shipment" vertex="1" parent="1" style="text;html=1;align=left;fontSize=29;fontColor=#202B42;fontStyle=1;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="22" width="840" height="46" />
+        </mxCell>
+        <mxCell id="sub" value="Carrier scans update the order timeline. A missed delivery starts a separate notification path." vertex="1" parent="1" style="text;html=1;align=left;fontSize=14;fontColor=#5F6C84;fontStyle=0;fillColor=none;strokeColor=none;">
+          <mxGeometry as="geometry" x="0" y="74" width="845" height="21" />
+        </mxCell>
+        <mxCell id="picked" value="Collected" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#222D47;strokeColor=#222D47;strokeWidth=1.5;fontColor=#FFFFFF;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="0" y="175" width="146" height="55" />
+        </mxCell>
+        <mxCell id="transit" value="In transit" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E4EDFF;strokeColor=#7198E7;strokeWidth=1.5;fontColor=#204689;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="219" y="175" width="146" height="55" />
+        </mxCell>
+        <mxCell id="out" value="Out for delivery" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EFE9FF;strokeColor=#9384D8;strokeWidth=1.5;fontColor=#493984;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="438" y="175" width="146" height="55" />
+        </mxCell>
+        <mxCell id="door" value="Delivered?" vertex="1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF0D6;strokeColor=#DE994B;strokeWidth=1.5;fontColor=#78420A;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="660" y="148" width="160" height="109" />
+        </mxCell>
+        <mxCell id="done" value="Close order" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DFF6EF;strokeColor=#45A58D;strokeWidth=1.5;fontColor=#175E50;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="665" y="345" width="150" height="55" />
+        </mxCell>
+        <mxCell id="failed" value="Notify customer" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE8ED;strokeColor=#D97590;strokeWidth=1.5;fontColor=#8E2542;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="438" y="345" width="146" height="55" />
+        </mxCell>
+        <mxCell id="reschedule" value="Book new slot" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E4EDFF;strokeColor=#7198E7;strokeWidth=1.5;fontColor=#204689;fontSize=14;fontStyle=1;">
+          <mxGeometry as="geometry" x="219" y="345" width="146" height="55" />
+        </mxCell>
+        <mxCell id="picked-transit" value="" edge="1" parent="1" source="picked" target="transit" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="transit-out" value="" edge="1" parent="1" source="transit" target="out" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="out-door" value="" edge="1" parent="1" source="out" target="door" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="door-done" value="Yes" edge="1" parent="1" source="door" target="done" style="endArrow=block;html=1;strokeColor=#217865;strokeWidth=1.6;fontSize=12;fontColor=#217865;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="door-failed" value="No" edge="1" parent="1" source="door" target="failed" style="endArrow=block;html=1;strokeColor=#AC3856;strokeWidth=1.6;fontSize=12;fontColor=#AC3856;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="620" y="202.5" />
+              <mxPoint x="620" y="372.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="failed-reschedule" value="" edge="1" parent="1" source="failed" target="reschedule" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="reschedule-out" value="Next attempt" edge="1" parent="1" source="reschedule" target="out" style="endArrow=block;html=1;strokeColor=#7561BC;strokeWidth=1.6;fontSize=12;fontColor=#7561BC;fontStyle=1;dashed=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="292" y="282" />
+              <mxPoint x="511" y="282" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

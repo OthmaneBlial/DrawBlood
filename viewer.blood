@@ -1,0 +1,176 @@
+namespace drawblood
+
+const RAIL: f32 = 238.0
+const TOP: f32 = 58.0
+const FOOT: f32 = 34.0
+const WIDTH: f32 = 1180.0
+const HEIGHT: f32 = 760.0
+
+enum Msg {
+    Sidebar, Open, Page(u64), Previous, Next, Fit, Actual, Zoom(f32), Find, Query(str), Match(bool),
+    Escape, Details, Reveal(u64), Drag(ui.canvas.Pt), Finish(ui.canvas.Pt), Release, Pan(f32, f32),
+    Magnify(f32, f32, f32), Locate(f32, f32), Scroll(f32)
+}
+
+fn rail_width(visible: bool) -> f32 { if visible { RAIL } else { 0.0 } }
+
+fn canvas_size(w: f32, h: f32, visible: bool) -> ui.Size {
+    ui.Size { w: std.num.max(1.0, w - rail_width(visible)), h: std.num.max(1.0, h - TOP - FOOT) }
+}
+
+struct Viewer {
+    book: Option<Book> = .None
+    name: str = "DrawBlood"
+    page: u64 = 0
+    graph: Graph = Graph {}
+    grid: Grid = Grid {}
+    size: ui.Size = canvas_size(WIDTH, HEIGHT, true)
+    camera: Camera = Camera {}
+    drag: Option<ui.canvas.Pt> = .None
+    query: str = ""
+    hits: Vec<u32> = []
+    cursor: u64 = 0
+    selected: u64 = NONE
+    sidebar: bool = true
+    details: bool = false
+    warnings: Vec<u32> = []
+    scroll: f32 = 0.0
+    error: str = ""
+    opening: bool = false
+    pending: u64 = NONE
+}
+
+fn Viewer.count(s: Viewer) -> u64 {
+    if s.book is .Some(b) { b.pages.len() } else { 0u64 }
+}
+
+fn Viewer.open(mut s: Viewer, path: str) needs { std.sys.Fs } {
+    let book = catalog(path) catch { e => { s.error = reason(e); return } }
+    s.name = std.path.file_name(path) ?? path.clone()
+    s.book = .Some(move book)
+    s.pending = 0
+    s.query = ""
+    s.scroll = 0.0
+}
+
+fn Viewer.load(mut s: Viewer) needs { std.sys.Fs } {
+    let n = std.mem.replace(mut s.pending, NONE)
+    if n >= s.count() { return }
+    // Evict the previous page before allocating the next page's parser tables.
+    s.page = n
+    s.graph = Graph {}
+    s.grid = Grid {}
+    s.hits = []
+    s.warnings = []
+    s.selected = NONE
+    s.cursor = 0
+    s.details = false
+    s.error = ""
+    s.drag = .None
+    let .Some(book) = s.book else { return }
+    s.graph = book.load(n) catch { e => { s.error = reason(e); return } }
+    s.grid = index_graph(s.graph)
+    s.camera = initial(s.graph, s.size)
+    if s.graph.partial > 0 {
+        for i in 0u64..s.graph.cells.len() {
+            if s.graph.cells[i].partial && !(s.graph.cells[i].kind is .Layer) { s.warnings.push(i.to_u32()) }
+        }
+    }
+    s.find()
+}
+
+fn Viewer.reveal(mut s: Viewer, i: u64) {
+    if i >= s.graph.cells.len() { return }
+    s.selected = i
+    let c = s.graph.cells[i]
+    if c.hidden { return }
+    let at = if c.kind is .Edge { c.offset } else { center(c.area) }
+    s.camera = Camera { x: at.x, y: at.y, zoom: std.num.max(1.0, s.camera.zoom) }
+}
+
+fn Viewer.find(mut s: Viewer) {
+    s.hits = search(s.graph, s.query)
+    s.cursor = 0
+    s.selected = NONE
+    if !s.hits.is_empty() { let id = s.hits[0].to_u64(); s.reveal(id) }
+}
+
+fn Viewer.advance(mut s: Viewer, forward: bool) {
+    let n = s.hits.len()
+    if n == 0 { return }
+    s.cursor = if forward { (s.cursor + 1) % n } else { (s.cursor + n - 1) % n }
+    let i = s.hits[s.cursor].to_u64()
+    s.reveal(i)
+}
+
+fn nav_count(s: Viewer) -> u64 {
+    if s.details { s.warnings.len() } else { s.count() }
+}
+
+fn nav_rows(size: ui.Size) -> u64 { std.num.max(1.0, (size.h - 244.0) / 38.0).to_u64() }
+fn nav_height(size: ui.Size) -> f32 { nav_rows(size).to_f32() * 38.0 }
+
+fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Sidebar => s.sidebar = !s.sidebar
+        .Open => s.opening = true
+        .Page(i) => s.pending = i
+        .Previous => { if s.page > 0 { s.pending = s.page - 1 } }
+        .Next => { if s.page + 1 < s.count() { s.pending = s.page + 1 } }
+        .Fit => s.camera = fit(s.graph.bounds, s.size)
+        .Actual => s.camera.zoom = 1.0
+        .Zoom(factor) => s.camera.magnify(factor, 0.0, 0.0)
+        .Magnify(factor, dx, dy) => s.camera.magnify(factor, dx, dy)
+        .Pan(dx, dy) => s.camera.pan(dx, dy)
+        .Drag(pt) => {
+            if s.drag is .Some(old) { s.camera.pan(old.x - pt.x, old.y - pt.y) }
+            s.drag = .Some(pt)
+        }
+        .Finish(pt) => {
+            if s.drag is .Some(old) { s.camera.pan(old.x - pt.x, old.y - pt.y) }
+            s.drag = .None
+        }
+        .Release => s.drag = .None
+        .Locate(x, y) => { s.camera.x = x; s.camera.y = y }
+        .Find => cmds.focus(ui.key("window").child("toolbar").child("find").child("query"))
+        .Query(value) => { s.query = move value; s.find() }
+        .Match(forward) => s.advance(forward)
+        .Escape => {
+            s.error = ""
+            s.details = false
+            s.query = ""
+            s.find()
+            cmds.focus(ui.Id.none())
+        }
+        .Details => { s.sidebar = true; s.details = !s.details; s.scroll = 0.0 }
+        .Reveal(i) => s.reveal(i)
+        .Scroll(dy) => {
+            let max = std.num.max(0.0, nav_count(s).to_f32() * 38.0 - nav_height(s.size))
+            s.scroll = std.num.clamp(s.scroll + dy, 0.0, max)
+        }
+    }
+    if s.pending != NONE {
+        let row = s.pending.to_f32() * 38.0
+        s.scroll = std.num.clamp(s.scroll, std.num.max(0.0, row + 38.0 - nav_height(s.size)), row)
+    }
+    move cmds
+}
+
+fn pointer(move e: ui.InputEvent, dragging: bool) -> ui.Reply<Msg> {
+    match e.kind {
+        .Down { clicks, .. } => {
+            if clicks == 2 { return .Send(.Magnify(1.6, e.x - e.rect.w / 2.0, e.y - e.rect.h / 2.0)) }
+            .Send(.Drag(ui.canvas.Pt.new(e.x, e.y)))
+        }
+        .Move if dragging => .Send(.Drag(ui.canvas.Pt.new(e.x, e.y)))
+        .Up if dragging => .Send(.Finish(ui.canvas.Pt.new(e.x, e.y)))
+        .Cancel => .Send(.Release)
+        .Wheel { dx, dy, precise } => {
+            if !precise || e.mods.cmd || e.mods.ctrl {
+                let factor = std.f32.exp(std.num.clamp(-dy * 0.008, -0.5, 0.5))
+                .Send(.Magnify(factor, e.x - e.rect.w / 2.0, e.y - e.rect.h / 2.0))
+            } else { .Send(.Pan(dx, dy)) }
+        }
+        _ => .Pass
+    }
+}

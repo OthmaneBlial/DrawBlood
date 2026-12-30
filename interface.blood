@@ -1,0 +1,214 @@
+namespace drawblood
+
+const INK: u32 = 0x23252b
+const MUTED: u32 = 0x656876
+const RED: u32 = 0xbe2348
+const HAIR: u32 = 0xe0e1e6
+const PAPER: u32 = 0xffffff
+const PANEL: u32 = 0xf3f4f7
+
+fn fixed(n: f32) -> ui.Sizing { .Fixed { pt: n } }
+
+fn type_style(mut v: ui.View<Msg>, size: f32, color: u32, face: u8 = ui.FACE_REGULAR) -> ui.StyleId {
+    v.style(ui.Style { font: ui.Font.sized(size, face), color: .Some(rgb(color)) })
+}
+
+fn symbol(mut v: ui.View<Msg>, key: str, name: str, ink: u32, size: f32 = 15.0) {
+    v.system_symbol(key, name, size + 3.0, size, ui.FACE_MEDIUM, .Color(rgb(ink)))
+}
+
+fn spacer(mut v: ui.View<Msg>, key: str, w: ui.Sizing, h: ui.Sizing) {
+    v.rect(key, ui.Box { w, h })
+}
+
+fn tap_style(mut v: ui.View<Msg>, active: bool = false) -> ui.StyleId {
+    v.style(ui.Style {
+        radius: 8.0, bg: .Some(if active { rgb(0xf8e2e8) } else { ui.Color.clear() })
+        hover_bg: .Some(rgb(if active { 0xf3d7df } else { 0xe7e8ee }))
+        pressed_bg: .Some(rgb(if active { 0xf2ceda } else { 0xdcdfe6 }))
+    })
+}
+
+fn icon_button(mut v: ui.View<Msg>, key: str, icon: str, name: str, move msg: Msg, size: f32 = 16.0, w: f32 = 32.0) {
+    v.row(key, ui.Box { w: fixed(w), h: fixed(32.0), align: .Center, justify: .Center, style: tap_style(mut v) }) { mut v =>
+        symbol(mut v, "icon", icon, INK, size)
+    }
+    v.on_click(move msg)
+    v.describe_click_label(name)
+}
+
+fn trim_label(mut v: ui.View<Msg>, text: str, max: f32, font: ui.Font) -> str {
+    let n = text.floor_char_boundary(std.num.min(text.len(), 256u64))
+    if n == text.len() && v.measure_text(text, font) <= max { return text.clone() }
+    let low: u64 = 0
+    let high = n
+    while low < high {
+        let mid = (low + high + 1) / 2
+        let end = text.floor_char_boundary(mid)
+        if v.measure_text(text[..end], font) + font.size_pt <= max { low = mid } else { high = mid - 1 }
+    }
+    "${text[..text.floor_char_boundary(low)]}…"
+}
+
+fn shortcuts(mut v: ui.View<Msg>) {
+    let cmd = ui.Mods { cmd: true }
+    v.key(.Char { ch: 111 }, cmd, .Open)
+    v.key(.Char { ch: 115 }, ui.Mods { cmd: true, ctrl: true }, .Sidebar)
+    v.key(.Char { ch: 102 }, cmd, .Find)
+    v.key(.Char { ch: 103 }, cmd, .Match(true))
+    v.key(.Char { ch: 103 }, ui.Mods { cmd: true, shift: true }, .Match(false))
+    v.key(.Char { ch: 48 }, cmd, .Fit)
+    v.key(.Char { ch: 49 }, cmd, .Actual)
+    v.key(.Char { ch: 61 }, cmd, .Zoom(1.25))
+    v.key(.Char { ch: 43 }, cmd, .Zoom(1.25))
+    v.key(.Char { ch: 43 }, ui.Mods { cmd: true, shift: true }, .Zoom(1.25))
+    v.key(.Char { ch: 45 }, cmd, .Zoom(0.8))
+    v.key(.Char { ch: 91 }, cmd, .Previous)
+    v.key(.Char { ch: 93 }, cmd, .Next)
+    v.key(.PageUp, ui.Mods {}, .Previous)
+    v.key(.PageDown, ui.Mods {}, .Next)
+    v.key(.Escape, ui.Mods {}, .Escape)
+    v.key(.Left, ui.Mods {}, .Pan(-70.0, 0.0))
+    v.key(.Right, ui.Mods {}, .Pan(70.0, 0.0))
+    v.key(.Up, ui.Mods {}, .Pan(0.0, -70.0))
+    v.key(.Down, ui.Mods {}, .Pan(0.0, 70.0))
+}
+
+fn find_field(mut v: ui.View<Msg>, s: Viewer, width: f32) {
+    let w = if width >= 1050.0 { 268.0 } else { 210.0 }
+    v.row("find", ui.Box { w: fixed(w), h: fixed(33.0), gap: 5.0, align: .Center,
+        pad: ui.Insets.xy(9.0, 0.0), style: v.style(ui.Style { bg: .Some(rgb(0xf1f2f5)), radius: 10.0 }) }) { mut v =>
+        symbol(mut v, "lens", "magnifyingglass", MUTED, 13.0)
+        let field = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(rgb(INK)),
+            font: ui.Font.sized(13.0, ui.FACE_REGULAR), pad: ui.Insets.xy(2.0, 0.0) })
+        v.field("query", "Find on page", s.query, ui.FieldSpec { h: fixed(29.0), style: field },
+            |move value: str| -> Msg { .Query(move value) })
+        v.on_key(.Enter, ui.Mods {}, .Match(true))
+        v.on_key(.Enter, ui.Mods { shift: true }, .Match(false))
+        v.on_key(.Escape, ui.Mods {}, .Escape)
+        if s.query.is_empty() {
+            v.text("hint", "⌘F", type_style(mut v, 11.0, MUTED, ui.FACE_MEDIUM))
+        } else {
+            let status = if s.hits.is_empty() { "No matches" } else { "${s.cursor + 1}/${s.hits.len()}" }
+            v.text("matches", status, type_style(mut v, 11.0, MUTED))
+            icon_button(mut v, "clear", "xmark.circle.fill", "Clear search", .Escape, 13.0, 18.0)
+        }
+    }
+}
+
+fn toolbar(mut v: ui.View<Msg>, s: Viewer, width: f32) {
+    v.row("toolbar", ui.Box { h: fixed(TOP), align: .Center, gap: 9.0,
+        pad: ui.Insets { left: 90.0, right: 16.0 }, style: v.style(ui.Style { bg: .Some(rgb(PAPER)) }) }) { mut v =>
+        if s.sidebar { quad(mut v, ui.Rect.new(0.0, 0.0, RAIL, TOP), rgb(PANEL)) }
+        quad(mut v, ui.Rect.new(rail_width(s.sidebar), TOP - 1.0, width, 1.0), rgb(HAIR))
+        icon_button(mut v, "sidebar", "sidebar.left", "Toggle sidebar", .Sidebar, 17.0)
+        v.row("open", ui.Box { align: .Center, justify: .Center, gap: 7.0,
+            w: fixed(88.0), h: fixed(32.0), style: tap_style(mut v) }) { mut v =>
+            symbol(mut v, "folder", "folder", INK, 16.0)
+            v.text("label", "Open", type_style(mut v, 13.0, INK, ui.FACE_MEDIUM))
+        }
+        v.on_click(.Open)
+        v.describe_click_label("Open diagram")
+        spacer(mut v, "indent", fixed(15.0), fixed(1.0))
+        v.row("name", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 9.0,
+            style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            symbol(mut v, "file", "point.3.connected.trianglepath.dotted", RED, 18.0)
+            let space = width - (if width >= 1050.0 { 780.0 } else { 722.0 })
+            let font = ui.Font.sized(14.0, ui.FACE_SEMIBOLD)
+            let title = trim_label(mut v, s.name, std.num.max(58.0, space), font)
+            v.text("title", title, type_style(mut v, 14.0, INK, ui.FACE_SEMIBOLD))
+            if s.book is .Some(b) {
+                let avail = space - v.measure_text(title, font) - 30.0
+                if avail > 68.0 && s.page < b.pages.len() {
+                    symbol(mut v, "chevron", "chevron.right", MUTED, 9.0)
+                    let label = trim_label(mut v, b.pages[s.page].name, avail, ui.Font.sized(13.0, ui.FACE_REGULAR))
+                    v.text("page", label, type_style(mut v, 13.0, MUTED))
+                }
+            }
+        }
+        find_field(mut v, s, width)
+        v.row("zoom", ui.Box { w: .Hug, h: fixed(33.0), align: .Center, gap: 1.0,
+            style: v.style(ui.Style { bg: .Some(rgb(0xf1f2f5)), radius: 10.0 }) }) { mut v =>
+            icon_button(mut v, "minus", "minus", "Zoom out", .Zoom(0.8), 13.0)
+            let pct = (s.camera.zoom * 100.0).round().to_u64()
+            let amount = if pct == 0 { "<1%" } else { "$pct%" }
+            v.row("actual", ui.Box { w: fixed(54.0), h: fixed(32.0), align: .Center, justify: .Center, style: tap_style(mut v) }) { mut v =>
+                v.text("value", amount, type_style(mut v, 13.0, INK, ui.FACE_MEDIUM))
+            }
+            v.on_click(.Actual)
+            v.describe_click_label("Actual size")
+            icon_button(mut v, "plus", "plus", "Zoom in", .Zoom(1.25), 13.0)
+        }
+        icon_button(mut v, "fit", "arrow.up.left.and.arrow.down.right", "Fit page", .Fit, 17.0)
+    }
+}
+
+fn status_bar(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
+    v.row("status", ui.Box { h: fixed(FOOT), gap: 8.0, align: .Center, pad: ui.Insets.xy(18.0, 0.0),
+        style: v.style(ui.Style { bg: .Some(rgb(PAPER)) }) }) { mut v =>
+        quad(mut v, ui.Rect.new(0.0, 0.0, size.w + RAIL, 1.0), rgb(HAIR))
+        let st = type_style(mut v, 12.0, MUTED, ui.FACE_MEDIUM)
+        if !s.error.is_empty() {
+            symbol(mut v, "error", "exclamationmark.triangle.fill", 0xb4660b, 14.0)
+            v.text("message", s.error, type_style(mut v, 12.5, 0x8e4216, ui.FACE_MEDIUM))
+            v.describe_live_polite()
+            spacer(mut v, "pad", .Fill, fixed(1.0))
+            icon_button(mut v, "close", "xmark", "Dismiss error", .Escape, 11.0)
+            return
+        }
+        symbol(mut v, "lock", "lock", MUTED, 12.0)
+        v.text("mode", "Read only", st)
+        spacer(mut v, "sep", fixed(if s.sidebar { 134.0 } else { 12.0 }), fixed(1.0))
+        symbol(mut v, "shapes", "square.on.square", MUTED, 12.0)
+        v.text("blocks", "${s.graph.blocks} blocks", st)
+        spacer(mut v, "gap", fixed(9.0), fixed(1.0))
+        symbol(mut v, "edges", "arrow.triangle.branch", MUTED, 12.0)
+        v.text("connectors", "${s.graph.edges} connectors", st)
+        spacer(mut v, "push", .Fill, fixed(1.0))
+        if !s.query.is_empty() {
+            icon_button(mut v, "prev", "chevron.up", "Previous match", .Match(false), 12.0, 22.0)
+            icon_button(mut v, "next", "chevron.down", "Next match", .Match(true), 12.0, 22.0)
+        }
+        if dense(s.grid, s.camera.view(size)) {
+            v.text("overview", "Overview · Zoom for detail", st)
+        } else if s.graph.partial > 0 {
+            v.row("notes", ui.Box { w: .Hug, h: fixed(26.0), align: .Center, gap: 6.0, pad: ui.Insets.xy(8.0, 0.0),
+                style: tap_style(mut v) }) { mut v =>
+                symbol(mut v, "flag", "exclamationmark.triangle", 0x97601b, 12.5)
+                let count = s.graph.partial
+                let label = if count == 1 { "1 simplified element" } else { "$count simplified elements" }
+                v.text("note", label, type_style(mut v, 12.0, 0x875018, ui.FACE_MEDIUM))
+                symbol(mut v, "more", "chevron.right", 0x875018, 9.0)
+            }
+            v.on_click(.Details)
+            v.describe_click_label("Show incomplete rendering details")
+        } else if size.w > 800.0 {
+            v.text("guide", "Drag to pan   ·   Pinch to zoom", st)
+        }
+    }
+}
+
+fn draw(s: Viewer, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let size = canvas_size(width, v.height(), s.sidebar)
+    v.col("window", ui.Box.fill()) { mut v =>
+        shortcuts(mut v)
+        toolbar(mut v, s, width)
+        v.row("document", ui.Box.fill()) { mut v =>
+            if s.sidebar { sidebar(mut v, s, size) }
+            v.stack("canvas", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(rgb(0xfcfcfd)), clip_children: true }) }) { mut v =>
+                if s.graph.cells.is_empty() {
+                    let at = size.h * 0.5
+                    text_run(mut v, if s.count() == 0 { "Open a draw.io diagram" } else { "Page unavailable" },
+                        ui.Rect.new(0.0, at - 35.0, size.w, 30.0), rgb(INK), ui.Font.aligned(21.0, ui.FACE_SEMIBOLD, .Center))
+                    text_run(mut v, if s.error.is_empty() { "Choose Open or press ⌘O" } else { s.error.clone() },
+                        ui.Rect.new(0.0, at + 5.0, size.w, 20.0), rgb(MUTED), ui.Font.aligned(13.0, ui.FACE_REGULAR, .Center))
+                } else if !v.is_probe { diagram(mut v, s, size) }
+            }
+            let mask = ui.InputMask.of(.Down).with(.Wheel).with(.Up).with(.Cancel)
+            if s.drag.is_some() { mask = mask.with(.Move) }
+            v.on_input_masked(mask, |move e: ui.InputEvent| -> ui.Reply<Msg> { pointer(move e, s.drag.is_some()) })
+        }
+        status_bar(mut v, s, size)
+    }
+}

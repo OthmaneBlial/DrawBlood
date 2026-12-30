@@ -1,0 +1,272 @@
+namespace drawblood
+
+fn rgb(code: u32) -> ui.Color { ui.Color.from_rgb(code, 1.0) }
+
+fn quad(mut v: ui.View<Msg>, at: ui.Rect, fill: ui.Color, radius: f32 = 0.0,
+        stroke: ui.Color = ui.Color.clear(), width: f32 = 0.0) {
+    let _ = v.paint_rect(ui.PaintRect { at, fill, radius, border_w: width, border_color: stroke })
+}
+
+fn text_run(mut v: ui.View<Msg>, text: str, at: ui.Rect, ink: ui.Color, font: ui.Font) {
+    let _ = v.paint_text(text, ui.PaintText { at, color: ink, font })
+}
+
+fn triangle(mut v: ui.View<Msg>, a: ui.canvas.Pt, b: ui.canvas.Pt, c: ui.canvas.Pt, ink: ui.Color) {
+    v.tri(ui.engine.tri_solid(a.x, a.y, b.x, b.y, c.x, c.y, ink, 1.0, 0, 0))
+}
+
+fn segment(mut v: ui.View<Msg>, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color, width: f32) {
+    let d = a.dist(b)
+    if d < 0.01 || ink.a == 0.0 || width <= 0.0 { return }
+    let half = width * 0.5
+    if (b.y - a.y).abs() < 0.01 {
+        quad(mut v, ui.Rect.new(std.num.min(a.x, b.x), a.y - half, d, width), ink)
+    } else if (b.x - a.x).abs() < 0.01 {
+        quad(mut v, ui.Rect.new(a.x - half, std.num.min(a.y, b.y), width, d), ink)
+    } else {
+        let x = (b.y - a.y) / d * half
+        let y = (a.x - b.x) / d * half
+        let p = a.translate(x, y)
+        let q = b.translate(-x, -y)
+        triangle(mut v, p, a.translate(-x, -y), q, ink)
+        triangle(mut v, p, q, b.translate(x, y), ink)
+    }
+}
+
+fn line(mut v: ui.View<Msg>, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color, width: f32, dashed: bool) {
+    let d = a.dist(b)
+    if !dashed || d < 6.0 || d > 6000.0 {
+        segment(mut v, a, b, ink, width)
+        return
+    }
+    let dx = (b.x - a.x) / d
+    let dy = (b.y - a.y) / d
+    let step = std.num.max(8.0, width * 6.0)
+    let pos: f32 = 0.0
+    while pos < d {
+        let end = std.num.min(pos + step * 0.57, d)
+        segment(mut v, a.translate(pos * dx, pos * dy), a.translate(end * dx, end * dy), ink, width)
+        pos += step
+    }
+}
+
+fn arrow(mut v: ui.View<Msg>, a: ui.canvas.Pt, tip: ui.canvas.Pt, ink: ui.Color, size: f32) {
+    let d = tip.dist(a)
+    if d < 0.1 { return }
+    let k = std.num.min(size, d * 0.75) / d
+    let dx = (tip.x - a.x) * k
+    let dy = (tip.y - a.y) * k
+    let base = tip.translate(-dx, -dy)
+    triangle(mut v, tip, base.translate(-dy * 0.46, dx * 0.46), base.translate(dy * 0.46, -dx * 0.46), ink)
+}
+
+@derive(Copy)
+struct Projection { view: ui.Rect, z: f32 }
+
+fn Projection.pt(t: Projection, pt: ui.canvas.Pt) -> ui.canvas.Pt {
+    ui.canvas.Pt.new((pt.x - t.view.x) * t.z, (pt.y - t.view.y) * t.z)
+}
+
+fn Projection.box(t: Projection, r: ui.Rect) -> ui.Rect {
+    ui.Rect.new((r.x - t.view.x) * t.z, (r.y - t.view.y) * t.z, r.w * t.z, r.h * t.z)
+}
+
+fn wire(mut v: ui.View<Msg>, g: Graph, c: Cell, p: Paint, t: Projection, selected: bool) {
+    let ink = if selected { rgb(0xd52e43) } else { p.line }
+    let w = if selected { 3.0 } else { std.num.max(1.0, p.width * t.z) }
+    let tip = std.num.max(3.0, (6.0 + p.width * 1.5) * t.z)
+    for i in c.first..c.last {
+        let a = t.pt(g.points[i])
+        let b = t.pt(g.points[i + 1])
+        if std.num.max(a.x, b.x) < -tip || std.num.min(a.x, b.x) > t.view.w * t.z + tip ||
+            std.num.max(a.y, b.y) < -tip || std.num.min(a.y, b.y) > t.view.h * t.z + tip { continue }
+        line(mut v, a, b, ink, w, p.dashed && t.z > 0.25)
+        if p.start_arrow && i == c.first { arrow(mut v, b, a, ink, tip) }
+        if p.end_arrow && i + 1 == c.last { arrow(mut v, a, b, ink, tip) }
+    }
+}
+
+fn polygon(mut v: ui.View<Msg>, r: ui.Rect, p: Paint, width: f32) {
+    let c = center(r)
+    let count: u64 = match p.shape { .Diamond => 4, .Triangle => 3, .Hexagon => 6, _ => 40 }
+    let prev = ui.canvas.Pt.new(r.right(), c.y)
+    for i in 1u64..=count {
+        let angle = i.to_f32() * 6.2831853 / count.to_f32()
+        let pt = if p.shape is .Triangle && i < 3 {
+            ui.canvas.Pt.new(r.x, if i == 1 { r.bottom() } else { r.y })
+        } else {
+            let fy = if count == 6 { 0.57735027 } else { 0.5 }
+            ui.canvas.Pt.new(c.x + r.w * 0.5 * std.f32.cos(angle), c.y + r.h * fy * std.f32.sin(angle))
+        }
+        if p.fill.a > 0.0 { triangle(mut v, c, prev, pt, p.fill) }
+        segment(mut v, prev, pt, p.line, width)
+        prev = pt
+    }
+}
+
+fn block(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection, selected: bool) {
+    let r = t.box(if p.shape is .Lane { c.area } else { c.rect })
+    let w = std.num.max(1.0, p.width * t.z)
+    let radius = if p.rounded { std.num.min(10.0 * t.z, r.h * 0.18) } else { 0.0 }
+    if selected {
+        let focus = t.box(c.area).inset(-5.0)
+        quad(mut v, focus, ui.Color.from_rgb(0xffbf4a, 0.3), radius + 4.0, rgb(0xd92d46), 2.0)
+    }
+    if p.shape is .Group {
+        quad(mut v, r, ui.Color.clear(), 4.0, rgb(0xc1c7ce), 0.7)
+    } else if p.shape is .Lane {
+        quad(mut v, r, ui.Color.clear(), radius, p.line, w)
+        quad(mut v, r.with_h(std.num.min(r.h, 26.0 * t.z)), p.fill, radius, p.line, w)
+    } else if p.shape is .Text {
+        return
+    } else if r.w < 5.0 || r.h < 5.0 {
+        quad(mut v, r, if p.fill.a > 0.0 { p.fill.mix_srgb(p.line, 0.28) } else { p.line })
+    } else if (p.shape is .Ellipse) && (r.w - r.h).abs() < 0.1 {
+        quad(mut v, r, p.fill, r.h * 0.5, p.line, w)
+    } else if p.shape is .Ellipse | .Diamond | .Triangle | .Hexagon {
+        polygon(mut v, r, p, w)
+    } else {
+        quad(mut v, r, p.fill, radius, p.line, w)
+        if p.shape is .Unknown {
+            let pt = ui.canvas.Pt.new(r.right() - 3.0, r.y + 3.0)
+            triangle(mut v, pt, pt.translate(-7.0, 0.0), pt.translate(0.0, 7.0), rgb(0xe29223))
+        }
+    }
+}
+
+fn label_lines(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font) -> Vec<str> {
+    let lines = Vec.new<str>()
+    for part in text.split("\n") {
+        if width < 24.0 || v.measure_text(part, font) <= width || !part.contains(" ") {
+            lines.push(part.clone())
+        } else {
+            let row = ""
+            let used: f32 = 0.0
+            let space = v.measure_text(" ", font)
+            for word in part.split(" ") {
+                let w = v.measure_text(word, font)
+                if !row.is_empty() && used + space + w > width {
+                    lines.push(std.mem.take(mut row))
+                    used = 0.0
+                }
+                if !row.is_empty() { row.push(" "); used += space }
+                row.push(word)
+                used += w
+                if lines.len() >= 32 { return lines }
+            }
+            lines.push(move row)
+        }
+        if lines.len() >= 32 { break }
+    }
+    lines
+}
+
+fn caption(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection) {
+    if c.label.is_empty() || p.size * t.z < 5.5 || p.ink.a <= 0.0 { return }
+    let size = std.num.min(180.0, p.size * t.z)
+    let face = if p.bold { ui.FACE_BOLD } else { ui.FACE_REGULAR }
+    let font = ui.Font.aligned(size, face, p.align)
+    let edge = c.kind is .Edge
+    let box = if p.shape is .Lane { c.area } else { c.rect }
+    let at = if edge { t.pt(c.offset) } else { t.pt(center(box).translate(c.offset.x, c.offset.y)) }
+    let w = if edge || box.w < 1.0 {
+        std.num.clamp(c.label.len().to_f32() * size * 0.68, 32.0, 360.0 * t.z + 32.0)
+    } else { std.num.max(4.0, (box.w - 6.0) * t.z) }
+    let pitch = size * 1.22
+    let label = c.label[..c.label.floor_char_boundary(std.num.min(4096u64, c.label.len()))].clone()
+    let lines = label_lines(mut v, label, w, font)
+    let h = pitch * lines.len().to_f32()
+    let x = at.x - w * 0.5
+    let y = if p.shape is .Lane { (box.y + 13.0 - t.view.y) * t.z - h * 0.5 } else { at.y - h * 0.5 }
+    if edge { quad(mut v, ui.Rect.new(x - 1.0, y - 1.0, w + 2.0, h + 2.0), ui.Color.from_rgb(0xffffff, 0.95), 3.0) }
+    for i in 0u64..lines.len() {
+        let r = ui.Rect.new(x, y + pitch * i.to_f32(), w, pitch)
+        text_run(mut v, lines[i], r, p.ink, font)
+    }
+}
+
+fn dense(grid: Grid, view: ui.Rect) -> bool {
+    if grid.cols == 0 || !intersects(grid.bounds, view) { return false }
+    let span = grid.span(view)
+    let count = grid.spanning.len()
+    for y in span.y..=span.bottom {
+        for x in span.x..=span.right {
+            count += grid.tiles[y * grid.cols + x].ids.len()
+            if count > 18000 { return true }
+        }
+    }
+    false
+}
+
+fn overview(mut v: ui.View<Msg>, grid: Grid, g: Graph, t: Projection) {
+    if grid.cols == 0 { return }
+    let area = grid.span(t.view)
+    for y in area.y..=area.bottom {
+        for x in area.x..=area.right {
+            let tile = grid.tiles[y * grid.cols + x]
+            if tile.blocks == 0 || !intersects(tile.area, t.view) { continue }
+            let p = g.paints[tile.style]
+            let ink = if p.fill.a == 0.0 { p.line } else { p.fill.mix_srgb(p.line, 0.36) }
+            let r = t.box(tile.area)
+            quad(mut v, r.inset(0.25), ink, 0.5)
+        }
+    }
+}
+
+fn dots(mut v: ui.View<Msg>, t: Projection, size: ui.Size) {
+    let gap = t.z * 24.0
+    if gap < 12.0 { return }
+    if gap < 22.0 { gap *= 2.0 }
+    let start_x = -t.view.x * t.z
+    let start_y = -t.view.y * t.z
+    let dx = start_x - std.f32.floor(start_x / gap) * gap
+    let y = start_y - std.f32.floor(start_y / gap) * gap
+    let ink = rgb(0xdce0e4)
+    while y < size.h {
+        let x = dx
+        while x < size.w {
+            quad(mut v, ui.Rect.new(x, y, 1.4, 1.4), ink, 0.7)
+            x += gap
+        }
+        y += gap
+    }
+}
+
+fn diagram(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
+    let t = Projection { view: s.camera.view(size), z: s.camera.zoom }
+    let grid = s.grid
+    let g = s.graph
+    if dense(grid, t.view) {
+        overview(mut v, grid, g, t)
+        return
+    }
+    dots(mut v, t, size)
+    let ids = grid.visible(g, t.view.inset(-6.0 / t.z))
+    for id in ids {
+        let i = id.to_u64()
+        let c = g.cells[i]
+        let p = g.paints[c.style]
+        if c.kind is .Vertex && p.shape is .Group | .Lane { block(mut v, c, p, t, s.selected == i) }
+    }
+    v.stack("connectors", ui.Box.fill()) { mut v =>
+        for id in ids {
+            let i = id.to_u64()
+            let c = g.cells[i]
+            if c.kind is .Edge { wire(mut v, g, c, g.paints[c.style], t, s.selected == i) }
+        }
+    }
+    v.stack("blocks", ui.Box.fill()) { mut v =>
+        for id in ids {
+            let i = id.to_u64()
+            let c = g.cells[i]
+            let p = g.paints[c.style]
+            if c.kind is .Vertex && !(p.shape is .Group | .Lane) { block(mut v, c, p, t, s.selected == i) }
+        }
+    }
+    v.stack("labels", ui.Box.fill()) { mut v =>
+        for id in ids {
+            let c = g.cells[id.to_u64()]
+            caption(mut v, c, g.paints[c.style], t)
+        }
+    }
+}

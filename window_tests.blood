@@ -8,3 +8,45 @@ test "the native workspace fills a resized window" {
     let .Some(box) = scene.rect_of(ui.key("window")) else { assert false; return }
     assert box.w == 800.0 && box.h == 500.0
 }
+
+fn send_input(mut scene: ui.Scene<Msg>, mut s: Viewer, event: ui.Input) {
+    scene.input_with(mut s, event, draw, on)
+}
+
+test "the canvas handles a complete drag in one event batch, then wheel and trackpad input" {
+    let scene = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    scene.prefer(.Instant)
+    let shell = ui.Window.headless(.Light)
+    let s = Viewer {}
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    send_input(mut scene, mut s, .Down { x: 660.0, y: 440.0 })
+    assert s.drag.is_some()
+    send_input(mut scene, mut s, .Move { x: 560.0, y: 380.0 })
+    send_input(mut scene, mut s, .Up { x: 555.0, y: 375.0 })
+    assert s.drag.is_none()
+    assert s.camera.x == 105.0 && s.camera.y == 65.0
+    send_input(mut scene, mut s, .Wheel { x: 550.0, y: 365.0, dx: 4.0, dy: 8.0, precise: true })
+    assert s.camera.x == 109.0 && s.camera.y == 73.0
+    send_input(mut scene, mut s, .Wheel { x: 550.0, y: 365.0, dy: -12.0 })
+    assert s.camera.zoom > 1.0
+}
+
+test "switching pages evicts old cells and updates matches and incomplete rendering details" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("demo.drawio", r#"<mxfile>
+          <diagram name="A"><mxGraphModel><root><mxCell id="a" value="Lime" vertex="1"/></root></mxGraphModel></diagram>
+          <diagram name="B"><mxGraphModel><root><mxCell id="b" value="Line" vertex="1" style="shape=missing;"/></root></mxGraphModel></diagram>
+        </mxfile>"#)?
+        let s = Viewer {}
+        s.open("demo.drawio")
+        s.load()
+        s.query = "LIME"
+        s.find()
+        assert s.hits.len() == 1 && s.selected == 0
+        s.pending = 1
+        s.load()
+        assert s.hits.is_empty() && s.selected == NONE
+        assert s.graph.cells.len() == 1 && s.graph.cells[0].id == "b"
+        assert s.warnings.len() == 1
+    }
+}
