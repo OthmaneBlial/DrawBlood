@@ -33,15 +33,16 @@ at 1%. Each tick represents a visible change during the zoom test.
 
 ## Why Blood?
 
-Panning across a large diagram should cost about as much as drawing the
-part you can see. Blood lets DrawBlood keep the page in arrays, manage
-their lifetimes directly and draw through `pkg/ui` and Metal. We measured
-three decisions behind the result.
+We wanted control over which data survives a page change and how much
+work a zoom step triggers. Blood lets the parser hand compact arrays of
+cells and points directly to the renderer. The same codebase draws the
+window through `pkg/ui` and Metal, without a separate UI widget for each cell.
 
-**Read one page.** [The reader](src/document.blood) indexes page offsets
-and streams the selected page in 64 KiB chunks. It resolves temporary XML
-IDs to array indexes, then drops the lookup tables. Switching pages keeps
-the camera position and releases the previous graph.
+**Ten times the file, 1.4 MiB more memory.** We put ten 100,000-block
+pages in one file. Opening the last page of that 342 MB file peaked at
+**115.2 MiB** in the offscreen renderer. A single 34 MB page took **113.8 MiB**.
+[The reader](src/document.blood) indexes page offsets, streams the requested
+page in 64 KiB chunks and releases the previous graph. [See the test](bench/RESULTS.md#one-page-out-of-ten).
 
 **Draw 84 of 199,999 elements.** At 100% zoom, the opening view needs
 40 blocks and 44 connectors. The [spatial index](src/viewport.blood) picks

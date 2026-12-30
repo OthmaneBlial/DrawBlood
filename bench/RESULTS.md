@@ -79,6 +79,27 @@ keeps the menu actions and lets the Blood event loop handle the keys.
 | `grid.drawio` | 100,000 | 99,999 | Generated XML |
 | `grid-z.drawio` | 100,000 | 99,999 | Same model, compressed |
 
+## One page out of ten
+
+We combined ten copies of the 100k grid into a single 341,842,541-byte
+document. Each page has a distinct ID, title and first block. The test
+starts a fresh process, indexes the document, loads the requested page
+directly and saves a 2360 × 1520 px image of the 1180 × 760 pt workspace.
+It includes the thumbnail and PNG export. This is a separate measurement
+from the live window comparison.
+
+| Document | Total blocks | Page opened | Median peak RSS |
+|---|---:|---:|---:|
+| 34.2 MB | 100,000 | 1 of 1 | 113.8 MiB |
+| 341.8 MB | 1,000,000 | 1 of 10 | 114.9 MiB |
+| 341.8 MB | 1,000,000 | 10 of 10 | 115.2 MiB |
+
+[Nine raw measurements](results/catalog.csv) · [Open the page 10 image](../docs/Grid.png) · [Repeat the test](README.md#on-demand-loading)
+
+The first pass still reads the file to locate page boundaries. Only
+the requested page becomes an in-memory graph. This test measures one
+100,000-block page at a time.
+
 ## Does memory grow as you change pages?
 
 We ran the [page-switching test](README.md#page-switching) on

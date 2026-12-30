@@ -49,6 +49,21 @@ blood build --frozen --release drawblood.render.main -o build/render
 build/render build/real/blog/automated-layouts.drawio "$PWD/build/layout.png" 0 1180 760
 ```
 
+## On-demand loading
+
+After generating the plain grid and building `build/render`, run
+
+```sh
+python3 bench/pages.py --catalog > build/catalog.csv
+```
+
+This writes `build/grid-book.drawio` (342 MB) and nine PNGs in `build/`.
+Each trial rotates the order of the single-page document and pages 1 and
+10 of the larger book. Check the sidebar and the first label in the PNGs.
+The benchmark uses a fresh offscreen renderer and macOS `/usr/bin/time -l`
+for each row. Group by page count and page number, then divide the median
+peak RSS by 1,048,576 to get MiB. [Results](RESULTS.md#one-page-out-of-ten).
+
 ## Page switching
 
 After generating both grids, run the following to create a six-page document
