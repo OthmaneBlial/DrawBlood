@@ -1,7 +1,7 @@
 /// Render through the same pkg/ui Metal path without occupying the desktop.
 namespace drawblood.render
 
-pub fn main() -> u8 {
+pub fn main() -> u8 fails { std.sys.IoError } {
     provide { ui.WindowHost, std.sys.Host, drawblood.Deflate } {
         let args = std.os.args()
         if args.len() < 2 { return 2 }
@@ -21,6 +21,24 @@ pub fn main() -> u8 {
         if !s.error.is_empty() { std.sys.Stdio.eprintln(s.error); return 1 }
         let kind = scene.step_host_with(s, mut sh, drawblood.draw)
         let _ = sh.present_offscreen(mut scene, kind, false)
+        if args[1] == "--sweep" {
+            s.camera = drawblood.fit(s.graph.bounds, s.size)
+            let low = s.camera.zoom
+            let ratio = std.num.max(2.0, 1.0 / low)
+            for i in 0u64..480u64 {
+                let phase = i % 240
+                let step = if phase <= 120 { phase } else { 240 - phase }
+                s.camera.zoom = low * std.f32.pow(ratio, step.to_f32() / 120.0)
+                let start = std.perf.now_ns()
+                scene.invalidate()
+                let frame = scene.step_host_with(s, mut sh, drawblood.draw)
+                let _ = sh.present_offscreen(mut scene, frame, false)
+                let us = (std.perf.now_ns() - start) / 1000
+                if frame is .Idle || sh.has_pending_offscreen() { return 1 }
+                std.sys.Stdio.write_out("$i\t${s.camera.zoom}\t$us\n")?
+            }
+            return 0
+        }
         if sh.screenshot(args[1]) { 0 } else { 1 }
     }
 }

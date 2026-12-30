@@ -46,6 +46,32 @@ blood build --frozen --release drawblood.render.main -o build/render
 build/render build/real/blog/automated-layouts.drawio "$PWD/build/layout.png" 0 1180 760
 ```
 
+## DrawBlood zoom profile
+
+The same renderer can run two continuous zoom cycles across the center of the
+100k grid. Each cycle takes 120 logarithmic steps from Fit to 100% and 120
+back. The tab-separated columns are frame number, scale and microseconds
+from invalidation through offscreen Metal completion. This includes the
+sidebar, text and scene layout. It excludes loading, the first warm-up frame,
+input delivery and display synchronization. It cannot measure display FPS.
+
+```sh
+build/render build/grid.drawio --sweep > build/sweep.tsv
+```
+
+For comparison with the first app build, put the same measurement loop in
+an isolated copy of that revision. Omit the two hooks that were added later
+for the native inflater and cached thumbnail.
+
+```sh
+older=$(mktemp -d)
+git archive 88ca66a | tar -xf - -C "$older"
+sed -e 's/, drawblood.Deflate//' -e '/s.preview_page(mut sh)/d' bench/render.blood > "$older/bench/render.blood"
+here="$PWD"
+(cd "$older" && blood pkg fetch --frozen && blood build --frozen --release drawblood.render.main -o "$here/build/render-baseline")
+build/render-baseline build/grid.drawio --sweep > build/baseline.tsv
+```
+
 ## Window measurements
 
 Close the test applications first. The meter opens real windows and briefly
