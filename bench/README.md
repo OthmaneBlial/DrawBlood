@@ -68,7 +68,7 @@ older=$(mktemp -d)
 git archive 88ca66a | tar -xf - -C "$older"
 sed -e 's/, drawblood.Deflate//' -e '/s.preview_page(mut sh)/d' bench/render.blood > "$older/bench/render.blood"
 here="$PWD"
-(cd "$older" && blood pkg fetch --frozen && blood build --frozen --release drawblood.render.main -o "$here/build/render-baseline")
+(cd "$older" && blood pkg fetch && blood build --frozen --release drawblood.render.main -o "$here/build/render-baseline")
 build/render-baseline build/grid.drawio --sweep > build/baseline.tsv
 ```
 

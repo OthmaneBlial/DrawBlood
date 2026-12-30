@@ -1,0 +1,39 @@
+name: Apple Silicon
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood 0.0.27
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-macos-arm64.tar.gz -o compiler.tgz
+          echo 'cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a  compiler.tgz' | shasum -a 256 -c -
+          mkdir toolchain
+          tar -xzf compiler.tgz -C toolchain
+          echo "$PWD/toolchain" >> "$GITHUB_PATH"
+      - name: Check, test and build the app
+        run: |
+          blood pkg fetch
+          git diff --exit-code -- package.blood package.lock
+          blood check --frozen
+          blood lint --frozen
+          blood test --frozen --release
+          ./build.sh
+      - name: Compare both 100k models and the example with the source XML
+        run: |
+          blood build --frozen --release drawblood.inspect.main -o build/inspect
+          python3 bench/generate.py build/grid.drawio
+          python3 bench/generate.py build/grid-z.drawio --compressed
+          python3 bench/verify.py build/grid.drawio build/grid-z.drawio examples/Dispatch.drawio
