@@ -33,9 +33,9 @@ static void sample(pid_t pid, struct Memory *result) {
         result->footprint += r.ri_phys_footprint;
         result->count++;
     }
-    pid_t children[128];
+    pid_t children[128] = {0};
     int count = proc_listchildpids(pid, children, sizeof children);
-    for (int i = 0; i < count && i < 128; i++) sample(children[i], result);
+    for (int i = 0; i < count && i < 128 && children[i] > 0; i++) sample(children[i], result);
 }
 
 static BOOL frontmost(void) {
@@ -116,12 +116,21 @@ static void tick(void) {
             CFRelease(app);
         });
     }
-    if (first && !probe) { probeFront = frontmost(); probe = now() - start; zoom(YES); }
+    if (first && !probe) {
+        probeFront = frontmost();
+        if (!probeFront) {
+            if (t - first > 1500) finish(@"focus_lost");
+            return;
+        }
+        probe = now() - start;
+        zoom(YES);
+    }
     if (probe && !response && t - probe > (extended ? 60000 : 15000)) { finish(@"zoom_timeout"); return; }
     if (!response || t < response + 650) return;
     if (!burst) burst = t;
     if (sent < steps && t >= burst + sent * interval) {
-        if (frontmost()) frontSteps++;
+        if (!frontmost()) { finish(@"focus_lost"); return; }
+        frontSteps++;
         maxSendLag = MAX(maxSendLag, (int)lround(t - (burst + sent * interval)));
         zoom(sent % 10 < 5);
         sent++;

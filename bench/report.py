@@ -1,5 +1,6 @@
-"""Summarize meter JSONL or renderer sweep TSV. See bench/README.md."""
+"""Summarize meter JSONL, parser observations and renderer sweeps. See bench/README.md."""
 from collections import defaultdict
+import csv
 from itertools import pairwise
 import json
 from pathlib import Path
@@ -16,6 +17,8 @@ def windows(path):
             continue
         stamps = [0, *r["changes_ms"], r["burst_ms"]]
         assert stamps == sorted(stamps) and r["sent"] == 60 and r["burst_ms"] == 3000
+        if "front_steps" in r:
+            assert r["front_steps"] == r["sent"] and r["probe_front"]
         gap = max(b - a for a, b in pairwise(stamps))
         groups[r["file"], r["app"], r["sha256"]].append((
             r["first_ms"], r["response_ms"], r["peak_rss"] / 2**20,
@@ -26,21 +29,49 @@ def windows(path):
         print(" | ".join([name, app, str(len(runs)), *values]))
 
 
+def parser(path):
+    groups = defaultdict(list)
+    with path.open(newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            groups[row["file"], row["build"]].append((
+                int(row["load_us"]) / 1000, int(row["max_rss"]) / 2**20, int(row["peak_footprint"]) / 2**20))
+    print("File | Build | N | Load ms | RSS MiB | Footprint MiB")
+    for (name, build), runs in sorted(groups.items()):
+        values = (f"{median(col):.1f}" for col in zip(*runs, strict=True))
+        print(" | ".join([name, build, str(len(runs)), *values]))
+
+
 def sweep(path):
     frames = [line.split() for line in path.read_text().splitlines()]
     assert [int(f[0]) for f in frames] == list(range(480))
     ms = sorted(int(f[2]) / 1000 for f in frames)
     assert ms[0] > 0
-    print(f"Median {median(ms):.3f} ms, p95 {ms[455]:.3f} ms, max {ms[-1]:.3f} ms, "
-          f"{sum(x > 1000/60 for x in ms)} of 480 above 16.67 ms")
+    return median(ms), ms[455], ms[-1], sum(x > 1000/60 for x in ms)
+
+
+def zoom(runs):
+    typical, p95, slowest, late = zip(*runs, strict=True)
+    print(f"Median {median(typical):.3f} ms, p95 {median(p95):.3f} ms, max {max(slowest):.3f} ms, "
+          f"{sum(late)} of {480 * len(runs)} above 16.67 ms")
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("Usage: python3 bench/report.py RESULTS.jsonl | SWEEP.tsv ...")
+        sys.exit("Usage: python3 bench/report.py RESULTS.jsonl | parser.tsv | SWEEP.tsv ...")
+    profiles = defaultdict(list)
     for path in map(Path, sys.argv[1:]):
         print(path)
-        if path.suffix == ".tsv":
-            sweep(path)
+        if path.name == "parser.tsv":
+            parser(path)
+        elif path.suffix == ".tsv":
+            stats = sweep(path)
+            zoom([stats])
+            name, _, trial = path.stem.rpartition("-")
+            if name.startswith("zoom-") and trial.isdigit():
+                profiles[path.with_name(name)].append(stats)
         else:
             windows(path)
+    for series, runs in sorted(profiles.items()):
+        if len(runs) > 1:
+            print(f"{series} ({len(runs)} runs)")
+            zoom(runs)
