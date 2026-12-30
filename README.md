@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">DrawBlood</h1>
 <p align="center">
-  <strong>100,000 blocks. First zoom in 596 ms.</strong><br>
+  <strong>100,000 blocks. First zoom in 883 ms.</strong><br>
   A read-only draw.io viewer for Apple Silicon, written in <a href="https://github.com/anomalyco/blood">Blood</a>.
 </p>
 <p align="center">
@@ -16,21 +16,21 @@
 
 ## Benchmarks
 
-[![Time to a visible zoom on 100,000 blocks. DrawBlood 596 ms, draw.io Desktop 46,474 ms. Peak RSS 146.0 vs 4,735 MiB. DiaCraft reported insufficient memory.](docs/Benchmark.svg)](bench/RESULTS.md)
+[![Time to a visible zoom on 100,000 blocks. DrawBlood 883 ms, draw.io Desktop 46,474 ms. Peak RSS 141.3 vs 4,735 MiB. DiaCraft reported insufficient memory.](docs/Benchmark.svg)](bench/RESULTS.md)
 
 We launched each app with the same [34.2 MB diagram](bench/generate.py)
 and pressed **⌘+** as soon as the diagram appeared. DrawBlood showed the
-first blocks in **502 ms**. At **596 ms** the zoom was visible. In draw.io
+first blocks in **722 ms**. At **883 ms** the zoom was visible. In draw.io
 Desktop the first zoom appeared at **46.474 s**.
 
-These are medians of three completed runs of [DrawBlood `4138880`](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59)
+These are medians of three completed runs of [DrawBlood `02b4543`](https://github.com/OthmaneBlial/DrawBlood/commit/02b45432141267b446598f241c4ed5430636bbe6)
 and draw.io Desktop 33.0.9 on one Mac. Another draw.io run timed out at
 90 seconds. Both windows measured 1180 × 760 pt. DrawBlood starts with a
 readable section at 100%. The editor starts at 1%.
 
-The zoom trace caught a two-second pause in the menu shortcuts.
-[The first run after the fix](bench/RESULTS.md#where-the-two-second-pause-came-from)
-showed 60 updates in three seconds. The chart keeps the original three runs.
+Each row of pink ticks is a separate three-second run. DrawBlood showed
+**60 visible changes in each run**. [Profiling a two-second pause](bench/RESULTS.md#where-the-two-second-pause-came-from)
+led us to handle zoom keys directly in Blood.
 
 [See the timed frames](bench/RESULTS.md#the-frames-we-timed) · [Trial records](bench/results/windows.jsonl) · [Repeat the comparison](bench/README.md#window-measurements)
 

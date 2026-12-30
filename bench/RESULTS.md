@@ -7,21 +7,26 @@ launched a new process. The filesystem cache stayed warm.
 
 ## A 100,000-block diagram
 
-[DrawBlood `4138880`](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59)
-opened the plain XML file in about half a second. Its first zoom was
-visible after another 94 ms when comparing the two medians.
+[DrawBlood `02b4543`](https://github.com/OthmaneBlial/DrawBlood/commit/02b45432141267b446598f241c4ed5430636bbe6)
+showed the first blocks in **722 ms** and the first visible zoom in
+**883 ms** on the plain XML file. The three zoom responses ranged from 840
+to 911 ms. All three bursts produced 60 visible changes.
 
 | Application | File | Completed | Visible | Usable | Peak RSS | Peak footprint | Changes / 3 s | Gap |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| DrawBlood | XML | 3/3 | 502 ms | 596 ms | 146.0 MiB | 80.2 MiB | 11 | 2,439 ms |
+| DrawBlood | XML | 3/3 | 722 ms | 883 ms | 141.3 MiB | 85.6 MiB | 60 | 76 ms |
 | draw.io Desktop | XML | 3/4 | 42,987 ms | 46,474 ms | 4,735.0 MiB | 6,890.1 MiB | 0 | 3,000 ms |
 | DiaCraft | XML | 0/2 | Memory error | — | — | — | — | — |
-| DrawBlood | Compressed | 3/3 | 568 ms | 660 ms | 147.7 MiB | 81.7 MiB | 10 | 2,483 ms |
+| DrawBlood | Compressed | 3/3 | 980 ms | 1,188 ms | 141.5 MiB | 80.4 MiB | 60 | 68 ms |
 
-The ratio in the README is 46,474 / 596. The RSS reduction is
+The ratio in the README is 46,474 / 883. The RSS reduction is
 1 − (DrawBlood peak / draw.io Desktop peak). The two medians use the
 same XML input. Each horizontal trace represents one complete run.
-The printed update counts are medians.
+The printed update counts are medians. The large XML series used separate
+sessions on the same Mac. The editor trials ran earlier in the day. The
+DrawBlood trials ran after the keyboard fix. The compressed input was more
+variable, with zoom responses of 978, 1,188 and 2,225 ms. All three count
+toward the median.
 
 [Raw trials](results/windows.jsonl) · [Initial DrawBlood build](results/windows-baseline.jsonl)
 
@@ -39,7 +44,7 @@ to inspect it at full size.
 
 | First diagram | First visible zoom |
 |---|---|
-| **DrawBlood · 502 ms** | **DrawBlood · 596 ms** |
+| **DrawBlood · 747 ms** | **DrawBlood · 883 ms** |
 | ![DrawBlood at 100% showing the first rows](results/frames/drawblood-open.png) | ![DrawBlood showing the same rows at 125%](results/frames/drawblood-zoom.png) |
 | **draw.io Desktop · 42,987 ms** | **draw.io Desktop · 46,474 ms** |
 | ![draw.io showing the grid at 1%](results/frames/drawio-open.png) | ![draw.io at 2% with a taller grid](results/frames/drawio-zoom.png) |
@@ -47,7 +52,7 @@ to inspect it at full size.
 DiaCraft displayed a [memory error](results/frames/diacraft-error.png)
 instead of the grid. We captured that message separately during its
 second attempt. The [raw records](results/windows.jsonl) identify the
-completed pairs as DrawBlood trial 2 and draw.io trial 3.
+completed pairs as DrawBlood trial 3 and draw.io trial 3.
 
 ## What the numbers mean
 
@@ -81,18 +86,21 @@ or the cost of drawing every object at once.
 took 1,117 ms to show the first zoom and peaked at 232.4 MiB RSS on
 the plain grid. For the compressed file it took 1,065 ms and peaked at
 261.3 MiB. These were medians of three runs per file on the same Mac.
-The [profile](PROFILE.md) separates reader memory from drawing costs.
+The release used less memory on both inputs. Its median first zoom was
+234 ms quicker on XML and 123 ms slower on compressed input. The [profile](PROFILE.md)
+separates reader memory from drawing costs.
 
 ### Where the two-second pause came from
 
 The first version gave 60 visible changes in three seconds on each input.
-When we added native menu shortcuts, the first zoom still worked. Holding
+When we added native menu shortcuts in the [`4138880` build](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59), the first zoom still worked. Holding
 a steady rhythm of zoom commands made the picture stop moving.
 
 | Keyboard path on the 100k XML grid | Completed runs | Updates in 3 s | Longest pause |
 |---|---:|---:|---:|
 | [AppKit menu shortcuts](results/zoom-menu.jsonl) | 3 | 11 | 2,439 ms |
 | [Direct key handling, first check](results/shortcut-probe.jsonl) | 1 | 60 | 74 ms |
+| [Direct key handling, release](results/windows.jsonl) | 3 | 60 | 76 ms |
 
 In a separate five-second capture, **3,893 of 4,151 main-thread samples**
 were in AppKit's repeated menu-item throttle. [The fix](https://github.com/OthmaneBlial/DrawBlood/commit/6ed2de8669fd4ff24b549596b30d81a8d5260bd3)
@@ -100,7 +108,7 @@ keeps clickable menu actions and lets Blood receive the zoom keys directly.
 The [next two profiles](PROFILE.md#live-allocator-snapshots) contained no
 samples in that throttle.
 
-The first check after the fix is a single observation. The menu row gives
+The first check after the fix is a single observation. The other rows give
 medians. [Four interrupted probes](results/interrupted.jsonl) lost the
 foreground during calibration and follow-up checks. They are excluded
 from both rows.
