@@ -44,6 +44,25 @@ python3 bench/report.py bench/results/windows*.jsonl
 python3 bench/chart.py > build/Benchmark.svg
 ```
 
+### Same-session cross-check
+
+We repeated the 100k XML comparison with both applications in one session.
+DrawBlood went first, followed by draw.io Desktop. The runner reversed
+the order for the next pair. Both programs used the same window and input,
+with foreground checks and executable hashes in every record.
+
+| App | Completed | Visible | Usable | Peak RSS | Changes / 3 s | Gap |
+|---|---:|---:|---:|---:|---:|---:|
+| DrawBlood | 3/3 | 514 ms | 586 ms | 140.0 MiB | 60 | 67 ms |
+| draw.io Desktop | 1/2 | 40,971 ms | 43,743 ms | 5,081.8 MiB | 0 | 3,000 ms |
+
+The second editor launch crossed 5 GiB RSS after 27.742 s. The runner
+stopped that process and skipped the third editor launch. Only one pair
+completed, so the README comparison still uses the original three
+successful launches per application.
+
+[Five raw attempts](results/same-session.jsonl) · [Run the comparison](README.md#window-measurements)
+
 ## Where all three opened the file
 
 We tested the first page of [a public draw.io example](#inputs) and a
@@ -74,6 +93,26 @@ Zoom commands were scheduled 50 ms apart. They were up to 562 ms late in
 one 10k draw.io run. The three draw.io bursts on this file produced 0, 0
 and 1 detected changes. The meter sampled memory at a nominal 10 ms
 interval with a worst observed gap of 194 ms in these 18 runs.
+
+## Ten times the blocks
+
+We repeated the two XML sizes back to back with the same DrawBlood binary.
+The first pair ran small then large. The next pair reversed the order. The
+third ran small then large again. Each launch used a fresh process. The
+100k file took longer in every pair.
+
+| Grid | First zoom in each pair | Median | Peak RSS | Updates in 3 s | Longest pause |
+|---|---|---:|---:|---:|---:|
+| 10,000 blocks | 456, 473, 461 ms | **461 ms** | 105.8 MiB | 60 | 67 ms |
+| 100,000 blocks | 602, 605, 578 ms | **602 ms** | 140.8 MiB | 60 | 75 ms |
+
+Ten times as many blocks added **141 ms** to the median wait and
+about **35 MiB** to median peak RSS in this repeat. Both grids have the
+same local density, so the first view contains the same number of
+blocks. The meter attached sooner in this repeat. We keep the original
+three-app comparison separate.
+
+[Six measurements in launch order](results/paired-sizes.jsonl) · [Repeat the paired run](README.md#alternating-the-grid-sizes)
 
 ## The frames we timed
 

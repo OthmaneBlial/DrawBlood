@@ -193,6 +193,10 @@ python3 bench/measure.py --apps drawblood diacraft --files compressed
 python3 bench/measure.py --apps drawio --files large compressed --extended
 ```
 
+For the [same-session cross-check](RESULTS.md#same-session-cross-check),
+use `python3 bench/measure.py --apps drawblood drawio --files large --extended`.
+The 5 GiB RSS stop remains active with `--extended`.
+
 Each run writes JSON Lines and two PNGs per completed trial in a new
 `build/trials-*` directory. Inspect each pair for a visible diagram and a
 changed scale. The detector is specific to these light, colored fixtures.
@@ -236,6 +240,20 @@ medians. Keep the original data when reporting a repeat or interruption.
   a timeout, rerun with `--extended` for 300 and 60 seconds respectively.
   Further trials of that app on that input are skipped. Report these as
   censored observations. A stopped run provides no completed peak or zoom rate.
+
+## Alternating the grid sizes
+
+Run these in sequence on the same desktop. Each command creates a new log
+and a pair of captures per process. To reproduce the [size comparison](RESULTS.md#ten-times-the-blocks),
+combine the three logs in order. The published `trial` values number the
+pairs, from 1 to 3.
+
+```sh
+python3 bench/measure.py --apps drawblood --files medium large --trials 1
+python3 bench/measure.py --apps drawblood --files large medium --trials 1
+python3 bench/measure.py --apps drawblood --files medium large --trials 1
+python3 bench/report.py bench/results/paired-sizes.jsonl
+```
 
 ## Rebuild the README chart
 

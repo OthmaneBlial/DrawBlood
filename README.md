@@ -32,12 +32,11 @@ Each row of pink ticks is a separate three-second run. DrawBlood showed
 **60 visible changes in each run**. [Profiling a two-second pause](bench/RESULTS.md#where-the-two-second-pause-came-from)
 led us to handle zoom keys directly in Blood.
 
-[See the timed frames](bench/RESULTS.md#the-frames-we-timed) · [Trial records](bench/results/windows.jsonl) · [Repeat the comparison](bench/README.md#window-measurements)
+[Timed frames](bench/RESULTS.md#the-frames-we-timed) · [Same-session repeat](bench/RESULTS.md#same-session-cross-check) · [Raw trials](bench/results/windows.jsonl) · [Reproduce](bench/README.md#window-measurements)
 
-### When all three apps open the diagram
+### 10,000 blocks across three apps
 
-On a smaller **10,000-block** grid, all three viewers finished every
-trial. Here is what it took to start exploring.
+All three viewers opened the smaller grid in each of three trials.
 
 | Viewer | First visible zoom | Peak resident memory | Visible changes in 3 s |
 |---|---:|---:|---:|
@@ -45,13 +44,14 @@ trial. Here is what it took to start exploring.
 | DiaCraft | 7.149 s | 777.6 MiB | 59 |
 | draw.io Desktop | 11.567 s | 1,759.0 MiB | 0 |
 
-This series ran separately. Even the smaller grid took longer to open
-in DrawBlood that time. [See the public diagram, timing variation and all
-18 trials](bench/RESULTS.md#where-all-three-opened-the-file).
+These trials ran in a busier session. We repeated the test with just
+DrawBlood, alternating the two files. In that [paired run](bench/RESULTS.md#ten-times-the-blocks),
+the first zoom took **461 ms** on 10k and **602 ms** on 100k. See also
+[the public draw.io example](bench/RESULTS.md#where-all-three-opened-the-file).
 
 ## Why Blood?
 
-**The file contains 199,999 drawable elements. The opening view needs 84.**
+**The 100k diagram has 199,999 drawable elements. The opening view needs 84.**
 
 We built DrawBlood around that difference. The [Blood reader](src/document.blood)
 streams one page into arrays of cells and points. Search can reach every
