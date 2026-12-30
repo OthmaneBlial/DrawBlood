@@ -56,9 +56,20 @@ fn index_chunk(mut book: Book, b: [u8], base: u64, mut stop: str) -> u64 fails {
         let raw = book.pages.is_empty() && tail.starts_with("<mxGraphModel")
         if !raw && !tail.starts_with("<diagram") && !tail.starts_with("</diagram") { continue }
         let s = xml.Scanner.new()
-        s.push(tail[..std.num.min(tail.len(), 65536u64)])
+        // Most page tags fit in a short prefix. Avoid copying 64 KiB for
+        // every opening and closing tag in a multi-page document.
+        let limit = std.num.min(tail.len(), XML_CHUNK)
+        let prefix = std.num.min(limit, 256u64)
+        s.push(tail[..prefix])
         let step = s.next() catch { _ => fail .Format }
-        let .Token { token: tag } = step else { return i }
+        if step is .NeedMore && prefix < limit {
+            s.push(tail[prefix..limit])
+            step = s.next() catch { _ => fail .Format }
+        }
+        let .Token { token: tag } = step else {
+            if limit == XML_CHUNK { fail .Limit }
+            return i
+        }
         pos = i + tag.end
         if raw && tag.named(s.buffer(), "mxGraphModel") {
             book.pages.push(PageRef { name: "Page 1", start: base + i, end: book.stamp.len })
@@ -101,15 +112,21 @@ fn catalog(path: str) -> Book needs { std.sys.Fs } fails { Problem } {
     book
 }
 
-fn base64_page(data: [u8]) -> Vec<u8> fails { Problem } {
-    let alphabet = if data.len() % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
-    if (try std.enc.base64_decode_vec(data, alphabet)) is .Ok(bytes) { return bytes }
-    let compact = Vec.with_capacity<u8>(data.len())
+// Retain the last quartet until EOF. Only that quartet may contain padding,
+// even if more whitespace follows in a separate read.
+fn unpack(mut pending: Vec<u8>, data: [u8], final: bool) -> Vec<u8> fails { Problem } {
     for byte in data {
-        if !std.text.is_ascii_space(byte) { compact.push(byte) }
+        if !std.text.is_ascii_space(byte) { pending.push(byte) }
     }
-    let padded = if compact.len() % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
-    std.enc.base64_decode_vec(compact, padded) catch { _ => fail .Compression }
+    let len = pending.len()
+    if len == 0 && final { fail .Compression }
+    if len <= 4 && !final { return [] }
+    let n = if final { len } else { (len - 1) / 4 * 4 }
+    let mode = if final && n % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
+    let bytes = std.enc.base64_decode_vec(pending[..n], mode) catch { _ => fail .Compression }
+    for i in 0u64..len - n { pending[i] = pending[n + i] }
+    pending.truncate(len - n)
+    bytes
 }
 
 @repr(transparent)
@@ -117,38 +134,53 @@ struct Inflater { priv raw: u64 }
 
 extern service Deflate {
     fn open() -> Option<Inflater> = "db_inflate_open"
-    fn read(stream: Inflater, src: [u8], mut dst: [u8], mut used: u64, mut written: u64) -> i32 = "db_inflate_read"
+    fn read(stream: Inflater, src: [u8], mut dst: [u8], mut used: u64, mut written: u64,
+        final: u32) -> i32 = "db_inflate_read"
     fn close(move stream: Inflater) = "db_inflate_close"
 }
 
 // Decode a bounded chunk at a time, carrying up to two bytes of a split %XX.
-fn inflate_graph(data: [u8]) -> Graph needs { Deflate } fails { Problem } {
-    if data.is_empty() { fail .Compression }
+fn compressed_page(fd: std.os.Fd, start: u64, size: u64, head: [u8]) -> Graph
+    needs { std.sys.Fs, Deflate } fails { Problem } {
     let .Some(stream) = Deflate.open() else { fail .Compression }
     defer Deflate.close(move stream)
     let p = Parser {}
     let bytes = Vec.filled<u8>(XML_CHUNK, 0)
     let text = Vec.filled<u8>(XML_CHUNK, 0)
+    let pending = Vec.with_capacity<u8>(std.num.min(size, XML_CHUNK + 4))
+    let read = head.len()
+    let data = unpack(mut pending, head, read == size)?
     let cursor: u64 = 0
+    let consumed: u64 = 0
     let total: u64 = 0
     let carry: u64 = 0
     let raw = false
     let read_ahead: u64 = 0
     let reserved = false
     loop {
+        if cursor == data.len() && read < size {
+            let count = std.num.min(XML_CHUNK, size - read)
+            let chunk = std.sys.Fs.read_exact_at(fd, start + read, count) catch { _ => fail .File }
+            read += count
+            data = unpack(mut pending, chunk, read == size)?
+            cursor = 0
+            continue
+        }
         let used: u64 = 0
         let written: u64 = 0
-        let code = Deflate.read(stream, data[cursor..], mut bytes[carry..], mut used, mut written)
+        let code = Deflate.read(stream, data[cursor..], mut bytes[carry..], mut used, mut written,
+            if read == size { 1u32 } else { 0u32 })
         if code < 0 || (code == 0 && used == 0 && written == 0) { fail .Compression }
         cursor += used
+        consumed += used
         total += written
         if total > MAX_PAGE { fail .Limit }
         let last = code == 1
-        if last && cursor != data.len() { fail .Compression }
+        if last && (read != size || cursor != data.len()) { fail .Compression }
         let n = carry + written
         if total == written {
             raw = bytes[..n].trim_ascii_start().starts_with("<")
-            read_ahead = cursor
+            read_ahead = consumed
         }
         let end = n
         if !last && !raw {
@@ -160,8 +192,8 @@ fn inflate_graph(data: [u8]) -> Graph needs { Deflate } fails { Problem } {
         }
         let chunk = if raw { bytes[..count] } else { text[..count] }
         // Measure the rate after libcompression has filled its read-ahead buffer.
-        if !reserved && total >= 8 * XML_CHUNK && cursor > read_ahead && !last {
-            let estimate = p.builder.g.cells.len() * data.len() / (cursor - read_ahead)
+        if !reserved && total >= 8 * XML_CHUNK && consumed > read_ahead && !last {
+            let estimate = p.builder.g.cells.len() * (size * 3 / 4) / (consumed - read_ahead)
             p.builder.reserve(estimate)
             reserved = true
         }
@@ -173,49 +205,83 @@ fn inflate_graph(data: [u8]) -> Graph needs { Deflate } fails { Problem } {
     p.finish()?
 }
 
-fn decode_page(b: [u8]) -> Graph needs { Deflate } fails { Problem } {
-    let data = b.trim_ascii()
-    if data.starts_with("&lt;") { return parse(xml.decode(data))? }
-    inflate_graph(base64_page(data)?)?
+// A wrapper may end many reads before the closing diagram tag.
+fn cdata_end(fd: std.os.Fd, start: u64, limit: u64) -> u64 needs { std.sys.Fs } fails { Problem } {
+    let end = limit
+    while end > start {
+        let count = std.num.min(end - start, XML_CHUNK)
+        let tail = std.sys.Fs.read_exact_at(fd, end - count, count) catch { _ => fail .File }
+        let kept = tail.view_of().trim_ascii_end().len()
+        end -= count - kept
+        if kept == 0 { continue }
+        if end - start < 3 { fail .Format }
+        let closing = std.sys.Fs.read_exact_at(fd, end - 3, 3) catch { _ => fail .File }
+        if !std.bytes.eq(closing, "]]>") { fail .Format }
+        return end - 3
+    }
+    fail .Format
+}
+
+priv fn feed_xml(mut p: Parser, data: [u8], last: bool, escaped: bool) -> u64 fails { Problem } {
+    if !escaped {
+        p.feed(data, last)?
+        return data.len()
+    }
+    // Reread an unfinished entity. Decode bytes rather than strings so the
+    // XML scanner still sees both halves of a split UTF-8 code point.
+    let end = data.len()
+    if !last && data.rfind_byte('&') is .Some(at) {
+        if data.find_byte(at, end, ';') == end { end = at }
+    }
+    if end == 0 { fail .Limit }
+    let decoded = std.bytes.Bytes.with_capacity(end)
+    xml.decode_into(data[..end], mut decoded)
+    p.feed(decoded.view_of(), last)?
+    end
+}
+
+fn read_payload(fd: std.os.Fd, page: PageRef) -> Graph needs { std.sys.Fs, Deflate } fails { Problem } {
+    let start = page.start
+    let end = page.end
+    while start < end {
+        let size = end - start
+        let head = std.sys.Fs.read_exact_at(fd, start, std.num.min(size, XML_CHUNK)) catch { _ => fail .File }
+        let first = head.view_of().trim_ascii_start()
+        if first.len() < 9 && size > head.len() {
+            start += head.len() - first.len()
+            continue
+        }
+        if first.is_empty() { fail .Format }
+        if first.starts_with("<![CDATA[") && end == page.end {
+            start += head.len() - first.len() + 9
+            end = cdata_end(fd, start, end)?
+            continue
+        }
+        let escaped = first.starts_with("&lt;")
+        if !escaped && first[0] != '<' { return compressed_page(fd, start, size, head)? }
+        let p = parser(head, size)
+        let cursor = feed_xml(mut p, head, size == head.len(), escaped)?
+        while cursor < size {
+            let count = std.num.min(size - cursor, XML_CHUNK)
+            let chunk = std.sys.Fs.read_exact_at(fd, start + cursor, count) catch { _ => fail .File }
+            let used = feed_xml(mut p, chunk, cursor + count == size, escaped)?
+            cursor += used
+        }
+        return p.finish()?
+    }
+    fail .Format
 }
 
 fn Book.read(book: Book, page: u64) -> Graph needs { std.sys.Fs, Deflate } fails { Problem } {
     if page >= book.pages.len() { fail .Format }
-    let start = book.pages[page].start
-    let size = book.pages[page].end - start
-    if size > MAX_PAGE { fail .Limit }
+    let entry = book.pages[page]
+    if entry.end - entry.start > MAX_PAGE { fail .Limit }
     let fd = std.sys.Fs.open(book.path, .ReadNonBlock) catch { _ => fail .File }
     defer std.sys.Fs.close_quiet(move fd)
     let stamp = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
     if stamp != book.stamp { fail .Changed }
-    let head = std.sys.Fs.read_exact_at(fd, start, std.num.min(size, XML_CHUNK)) catch { _ => fail .File }
-    let first = head.view_of().trim_ascii_start()
-    if first.starts_with("<") && !first.starts_with("<![CDATA[") && first.len() >= 9 {
-        let p = parser(head, size)
-        p.feed(head, size == head.len())?
-        let cursor = head.len()
-        while cursor < size {
-            let count = std.num.min(size - cursor, XML_CHUNK)
-            let chunk = std.sys.Fs.read_exact_at(fd, start + cursor, count) catch { _ => fail .File }
-            cursor += count
-            p.feed(chunk, cursor == size)?
-        }
-        let after = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
-        if after != stamp { fail .Changed }
-        return p.finish()?
-    }
-    let bytes = if size == head.len() { move head } else {
-        std.sys.Fs.read_exact_at(fd, start, size) catch { _ => fail .File }
-    }
+    let graph = read_payload(fd, entry)?
     let after = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
     if after != stamp { fail .Changed }
-    let data = bytes.view_of().trim_ascii()
-    if data.is_empty() { fail .Format }
-    if data.starts_with("<![CDATA[") && data.ends_with("]]>") {
-        let inner = data[9..data.len() - 3].trim_ascii()
-        if inner.starts_with("<") { return parse(inner)? }
-        return decode_page(inner)?
-    }
-    if data.starts_with("<") { return parse(data)? }
-    decode_page(data)?
+    graph
 }

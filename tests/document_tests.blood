@@ -20,6 +20,17 @@ test "catalog reads only the requested page, with comments and Unicode page name
     }
 }
 
+fn decode_page(data: str) -> Graph needs { Deflate } fails { Problem } {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("page.drawio", "<mxfile><diagram>$data</diagram></mxfile>") catch { _ => fail .File }
+        catalog("page.drawio")?.read(0)?
+    }
+}
+
+fn inflate_graph(bytes: [u8]) -> Graph needs { Deflate } fails { Problem } {
+    decode_page(std.enc.base64_str(bytes, .Standard))?
+}
+
 test "raw deflate and encodeURIComponent preserve spaces, Unicode and literal plus" {
     provide { Deflate } {
         let encoded = "UzV2zq1wL0osyPDNT0nNUTV2VTV2LsrPL4GwciucU3NyVI0MMlNUjV1UjYwMgBjILUvMKU2FiKi6Gahauqk6Wqo6WQBlHFVBapyApBNYqRvEICADYSqQg2YpAA=="
@@ -27,11 +38,38 @@ test "raw deflate and encodeURIComponent preserve spaces, Unicode and literal pl
         assert page.cells.len() == 1 && page.cells[0].label == "🩸 A + B"
         assert decode_page("&lt;mxGraphModel&gt;&lt;root/&gt;&lt;/mxGraphModel&gt;")?.cells.is_empty()
         assert decode_page("${encoded[..20]}\n${encoded[20..]}")?.cells.len() == 1
+        assert decode_page("<![CDATA[$encoded]]>")?.cells.len() == 1
+        assert decode_page(encoded[..encoded.len() - 2].clone())?.cells.len() == 1
         assert (try inflate_graph(std.compress.deflate.deflate("%3CmxGraphModel%3E%2"))) is .Err(.Compression)
         let raw = std.compress.deflate.deflate("<mxGraphModel><root><mxCell id=\"100%\"/></root></mxGraphModel>")
         assert inflate_graph(raw)?.cells[0].id == "100%"
-        assert (try inflate_graph("")) is .Err(.Compression)
+        assert (try inflate_graph("")).is_err()
         assert (try inflate_graph(raw[..raw.len() - 2])) is .Err(.Compression)
+    }
+}
+
+test "Base64 input boundaries preserve partial quartets and reject padding in the middle" {
+    let tail = Vec.new<u8>()
+    assert unpack(mut tail, "  T", false)?.is_empty()
+    let chunk = unpack(mut tail, "W F\nuYQ=", false)?
+    assert std.bytes.eq(chunk, "Man") && tail.len() == 3
+    assert unpack(mut tail, "=\n", false)?.is_empty()
+    assert std.bytes.eq(unpack(mut tail, "  ", true)?, "a")
+    assert tail.is_empty()
+    assert (try unpack(mut tail, "YQ==Yg==", false)) is .Err(.Compression)
+}
+
+test "compressed input split after a single base64 digit and before trailing whitespace" {
+    provide { Deflate } {
+        let packed = std.compress.deflate.deflate("<mxGraphModel><root><mxCell id=\"split\"/></root></mxGraphModel>")
+        let encoded = std.enc.base64_str(packed, .Standard)
+        let page = std.bytes.Bytes.with_capacity(2 * XML_CHUNK + 512)
+        page.push_str(encoded[..1])
+        page.resize(XML_CHUNK, ' ')
+        page.push_str(encoded[1..])
+        page.resize(2 * XML_CHUNK + 3, ' ')
+        let graph = decode_page(page.to_str()?)?
+        assert graph.cells.len() == 1 && graph.cells[0].id == "split"
     }
 }
 
@@ -44,6 +82,20 @@ test "a page tag can cross a catalog chunk boundary" {
         std.sys.Fs.write("boundary.drawio", contents.into_vec())?
         let book = catalog("boundary.drawio")?
         assert book.read(0)?.cells.is_empty()
+    }
+}
+
+test "a long page header does not shift adjacent payload offsets" {
+    provide { std.sys.MemFs, Deflate } {
+        let data = std.bytes.Bytes.with_capacity(2048)
+        data.push_str("<mxfile><diagram id=\"")
+        data.resize(803, 'n')
+        data.push_str("\" name=\"A &gt; B\"><mxGraphModel><root/></mxGraphModel></diagram>")
+        data.push_str("<diagram><mxGraphModel><root><mxCell id=\"later\"/></root></mxGraphModel></diagram></mxfile>")
+        std.sys.Fs.write("header.drawio", data.into_vec())?
+        let book = catalog("header.drawio")?
+        assert book.pages.len() == 2 && book.pages[0].name == "A > B"
+        assert book.read(0)?.cells.is_empty() && book.read(1)?.cells[0].id == "later"
     }
 }
 
@@ -97,5 +149,33 @@ test "long comments and CDATA can span multiple reads without indexing embedded 
         assert book.load(0)?.cells.is_empty()
         std.sys.write_text("bad.drawio", "<mxfile><diagram/><![CDATA[")?
         assert (try catalog("bad.drawio")) is .Err(.Format)
+    }
+}
+
+test "a split CDATA opener and trailing blanks do not alter the inner page" {
+    provide { Deflate } {
+        let page = std.bytes.Bytes.with_capacity(3 * XML_CHUNK)
+        page.resize(XML_CHUNK - 5, ' ')
+        page.push_str("<![CDATA[<mxGraphModel><root><mxCell id=\"a\"/></root></mxGraphModel>]]>")
+        page.resize(3 * XML_CHUNK, ' ')
+        assert decode_page(page.to_str()?)?.cells[0].id == "a"
+        assert (try decode_page("<![CDATA[<mxGraphModel><root/></mxGraphModel>]]>extra")) is .Err(.Format)
+    }
+}
+
+test "escaped markup spans reads without double decoding or splitting UTF-8" {
+    provide { Deflate } {
+        for value in ["&amp;amp;", "é"] {
+            let page = std.bytes.Bytes.with_capacity(XML_CHUNK + 512)
+            let cell = "&lt;mxCell id=&quot;v&quot; value=&quot;"
+            page.push_str("&lt;mxGraphModel&gt;&lt;root&gt;")
+            page.resize(XML_CHUNK - cell.len() - 1, ' ')
+            page.push_str(cell)
+            page.push_str(value)
+            page.push_str(" Tokyo&quot;/&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;")
+            let graph = decode_page(page.to_str()?)?
+            let expected = if value == "é" { "é Tokyo" } else { "& Tokyo" }
+            assert graph.cells[0].label == expected
+        }
     }
 }

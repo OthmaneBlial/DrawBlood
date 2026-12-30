@@ -11,13 +11,13 @@ compression_stream *db_inflate_open(void) {
     return s;
 }
 
-int db_inflate_read(compression_stream *s, const uint8_t *src, size_t len,
-                    uint8_t *dst, size_t cap, size_t *used, size_t *written) {
+int db_inflate_read(compression_stream *s, const uint8_t *src, size_t len, uint8_t *dst,
+                    size_t cap, size_t *used, size_t *written, uint32_t final) {
     s->src_ptr = src;
     s->src_size = len;
     s->dst_ptr = dst;
     s->dst_size = cap;
-    int status = compression_stream_process(s, COMPRESSION_STREAM_FINALIZE);
+    int status = compression_stream_process(s, final ? COMPRESSION_STREAM_FINALIZE : 0);
     *used = len - s->src_size;
     *written = cap - s->dst_size;
     return status;

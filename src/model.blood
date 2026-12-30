@@ -254,14 +254,3 @@ fn Parser.finish(move p: Parser) -> Graph fails { Problem } {
     if !p.model || !p.root || !p.stack.is_empty() { fail .Format }
     p.builder.finish()
 }
-
-fn parse(data: [u8]) -> Graph fails { Problem } {
-    let p = parser(data[..std.num.min(XML_CHUNK, data.len())], data.len())
-    let cursor: u64 = 0
-    while cursor < data.len() {
-        let end = std.num.min(cursor + XML_CHUNK, data.len())
-        p.feed(data[cursor..end], end == data.len())?
-        cursor = end
-    }
-    p.finish()?
-}

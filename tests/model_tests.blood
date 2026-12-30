@@ -1,5 +1,11 @@
 namespace drawblood
 
+fn parse(data: [u8]) -> Graph fails { Problem } {
+    let p = Parser {}
+    p.feed(data, true)?
+    p.finish()?
+}
+
 test "out-of-order group members, object labels, detached ends and waypoints" {
     let g = parse(r#"<mxGraphModel><root>
         <mxCell id="0"/><mxCell id="1" parent="0"/>
