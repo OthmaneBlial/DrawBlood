@@ -1,0 +1,134 @@
+namespace drawblood
+
+@derive(Copy, Eq)
+enum Shape { Box, Ellipse, Diamond, Text, Group, Lane, Triangle, Hexagon, Unknown }
+
+@derive(Copy)
+struct Paint {
+    shape: Shape = .Box
+    fill: ui.Color = ui.Color.from_rgb(0xffffff, 1.0)
+    line: ui.Color = ui.Color.from_rgb(0x1e293b, 1.0)
+    ink: ui.Color = ui.Color.from_rgb(0x152139, 1.0)
+    width: f32 = 1.0
+    size: f32 = 12.0
+    align: ui.TextAlign = .Center
+    bold: bool = false
+    rounded: bool = false
+    dashed: bool = false
+    start_arrow: bool = false
+    end_arrow: bool = true
+    orthogonal: bool = false
+    exit_x: f32 = -1.0
+    exit_y: f32 = -1.0
+    entry_x: f32 = -1.0
+    entry_y: f32 = -1.0
+    html: bool = false
+    partial: bool = false
+}
+
+fn color(s: str, fallback: ui.Color, mut partial: bool) -> ui.Color {
+    if s == "none" { return ui.Color.clear() }
+    if s == "default" || s.is_empty() { return fallback }
+    if s == "white" { return ui.Color.from_rgb(0xffffff, 1.0) }
+    if s == "black" { return ui.Color.from_rgb(0, 1.0) }
+    if s.len() == 7 && s.starts_with("#") {
+        let rgb: u32 = 0
+        for i in 1u64..7u64 {
+            let .Some(n) = std.enc.hex_nibble(s.byte(i)) else { partial = true; return fallback }
+            rgb = rgb * 16 + n.to_u32()
+        }
+        return ui.Color.from_rgb(rgb, 1.0)
+    }
+    partial = true
+    fallback
+}
+
+fn style_number(s: str, fallback: f32, limit: f32) -> f32 {
+    let n = std.num.parse_f32(s) ?? fallback
+    if n >= 0.0 && n <= limit { n } else { fallback }
+}
+
+fn paint_style(s: str) -> Paint {
+    let p = Paint {}
+    if s.len() > 65536 { return Paint { shape: .Unknown, partial: true } }
+    for field in s.split(";") {
+        if field.is_empty() { continue }
+        let pair = std.text.split_once(field, "=") ?? std.text.Pair { before: "shape", after: field.clone() }
+        let v = pair.after
+        match pair.before {
+            "shape" => {
+                p.shape = match v {
+                    "rectangle" | "rect" => Shape.Box
+                    "ellipse" => Shape.Ellipse
+                    "rhombus" => Shape.Diamond
+                    "triangle" => Shape.Triangle
+                    "hexagon" => Shape.Hexagon
+                    "group" => Shape.Group
+                    "swimlane" => Shape.Lane
+                    "text" | "edgeLabel" => Shape.Text
+                    "connector" | "line" => Shape.Box
+                    _ => Shape.Unknown
+                }
+            }
+            "fillColor" => p.fill = color(v, p.fill, mut p.partial)
+            "strokeColor" => p.line = color(v, p.line, mut p.partial)
+            "fontColor" => p.ink = color(v, p.ink, mut p.partial)
+            "fontSize" => p.size = style_number(v, 12.0, 512.0)
+            "fontStyle" => {
+                let bits = std.num.parse_u32(v) ?? 0u32
+                p.bold = bits % 2 == 1
+                if bits > 1 { p.partial = true }
+            }
+            "align" => p.align = match v { "left" => .Left, "right" => .Right, _ => .Center }
+            "strokeWidth" => p.width = style_number(v, 1.0, 100.0)
+            "rounded" => p.rounded = v == "1"
+            "dashed" => p.dashed = v == "1"
+            "html" => p.html = v == "1"
+            "startArrow" => {
+                p.start_arrow = v != "none"
+                if p.start_arrow && v != "classic" && v != "block" { p.partial = true }
+            }
+            "endArrow" => {
+                p.end_arrow = v != "none"
+                if p.end_arrow && v != "classic" && v != "block" { p.partial = true }
+            }
+            "edgeStyle" => {
+                p.orthogonal = v == "orthogonalEdgeStyle" || v == "elbowEdgeStyle"
+                if !v.is_empty() && v != "none" && !p.orthogonal { p.partial = true }
+            }
+            "exitX" => p.exit_x = style_number(v, -1.0, 1.0)
+            "exitY" => p.exit_y = style_number(v, -1.0, 1.0)
+            "entryX" => p.entry_x = style_number(v, -1.0, 1.0)
+            "entryY" => p.entry_y = style_number(v, -1.0, 1.0)
+            "image" | "gradientColor" | "direction" | "backgroundOutline" | "stencil" => {
+                if v != "none" { p.partial = true }
+            }
+            "rotation" | "sketch" | "curved" | "shadow" | "flipH" | "flipV" => {
+                if v != "0" { p.partial = true }
+            }
+            "opacity" | "fillOpacity" | "strokeOpacity" => { if v != "100" { p.partial = true } }
+            _ => {}
+        }
+    }
+    if p.shape is .Unknown | .Lane { p.partial = true }
+    p
+}
+
+fn plain_label(value: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < value.len() {
+        let tag = value.find_from("<", i) ?? value.len()
+        out.push(value[i..tag])
+        if tag == value.len() { break }
+        let stop = value.find_from(">", tag + 1) ?? value.len()
+        if stop == value.len() { out.push(value[tag..]); break }
+        let name = std.text.ascii_lower_str(value[tag + 1..stop].trim())
+        if name.starts_with("br") || ((name == "div" || name == "p" || name == "li") &&
+                !out.is_empty() && !out.ends_with("\n")) {
+            out.push("\n")
+        }
+        i = stop + 1
+    }
+    html.decode_entities(out).replace(" ", " ")
+}

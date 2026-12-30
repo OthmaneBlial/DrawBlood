@@ -1,0 +1,160 @@
+namespace drawblood
+
+fn center(r: ui.Rect) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(r.x + r.w * 0.5, r.y + r.h * 0.5)
+}
+
+fn union(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    ui.Rect.new(x, y, std.num.max(a.right(), b.right()) - x, std.num.max(a.bottom(), b.bottom()) - y)
+}
+
+fn anchor(g: Graph, index: u64, toward: ui.canvas.Pt, x: f32, y: f32) -> ui.canvas.Pt {
+    let r = g.cells[index].rect
+    if x >= 0.0 && y >= 0.0 { return ui.canvas.Pt.new(r.x + r.w * x, r.y + r.h * y) }
+    let c = center(r)
+    if r.w <= 0.0 || r.h <= 0.0 { return c }
+    let dx = toward.x - c.x
+    let dy = toward.y - c.y
+    let a = dx.abs() / r.w
+    let b = dy.abs() / r.h
+    let ratio = match g.paints[g.cells[index].style].shape {
+        .Ellipse => std.f32.sqrt(a * a + b * b)
+        .Diamond => a + b
+        _ => std.num.max(a, b)
+    }
+    if ratio < 0.00001 { return c }
+    c.translate(dx * 0.5 / ratio, dy * 0.5 / ratio)
+}
+
+fn along(pts: [ui.canvas.Pt], x: f32, y: f32) -> ui.canvas.Pt {
+    let total: f32 = 0.0
+    for i in 1u64..pts.len() { total += pts[i - 1].dist(pts[i]) }
+    let left = std.num.clamp((x + 1.0) * 0.5, 0.0, 1.0) * total
+    for i in 1u64..pts.len() {
+        let a = pts[i - 1]
+        let b = pts[i]
+        let d = a.dist(b)
+        if left <= d && d > 0.0 {
+            let dx = (b.x - a.x) / d
+            let dy = (b.y - a.y) / d
+            return a.translate(dx * left + dy * y, dy * left - dx * y)
+        }
+        left -= d
+    }
+    pts[pts.len() - 1]
+}
+
+fn Graph.route(mut g: Graph, i: u64, raw: [ui.canvas.Pt], parent: ui.Rect) {
+    let p = g.paints[g.cells[i].style]
+    let source = g.cells[i].source
+    let target = g.cells[i].target
+    let from = g.cells[i].first
+    let to = g.cells[i].last
+    let a = if source != NONE { center(g.cells[source].rect) } else { raw[from].translate(parent.x, parent.y) }
+    let b = if target != NONE { center(g.cells[target].rect) } else { raw[to].translate(parent.x, parent.y) }
+    if a.x == UNSET || b.x == UNSET {
+        g.cells[i].hidden = true
+        g.cells[i].partial = true
+        return
+    }
+    let first = g.points.len()
+    g.points.push(a)
+    for j in from + 1..to { g.points.push(raw[j].translate(parent.x, parent.y)) }
+    if to == from + 1 {
+        if source == target && source != NONE {
+            let r = g.cells[source].rect
+            g.points.push(ui.canvas.Pt.new(r.right() + 24.0, a.y))
+            g.points.push(ui.canvas.Pt.new(r.right() + 24.0, r.y - 24.0))
+            g.points.push(ui.canvas.Pt.new(a.x, r.y - 24.0))
+            g.cells[i].partial = true
+        } else if p.orthogonal && (a.x - b.x).abs() > 0.01 && (a.y - b.y).abs() > 0.01 {
+            let mid = a.mid(b)
+            if (a.x - b.x).abs() > (a.y - b.y).abs() {
+                g.points.push(ui.canvas.Pt.new(mid.x, a.y))
+                g.points.push(ui.canvas.Pt.new(mid.x, b.y))
+            } else {
+                g.points.push(ui.canvas.Pt.new(a.x, mid.y))
+                g.points.push(ui.canvas.Pt.new(b.x, mid.y))
+            }
+            g.cells[i].partial = true
+        }
+    }
+    let last = g.points.len()
+    g.points.push(b)
+    if source != NONE { g.points[first] = anchor(g, source, g.points[first + 1], p.exit_x, p.exit_y) }
+    if target != NONE { g.points[last] = anchor(g, target, g.points[last - 1], p.entry_x, p.entry_y) }
+    let path = g.points[first..last + 1]
+    let bounds = ui.Rect.new(path[0].x, path[0].y, 0.0, 0.0)
+    for pt in path { bounds = union(bounds, ui.Rect.new(pt.x, pt.y, 0.0, 0.0)) }
+    let r = g.cells[i].rect
+    let label = along(path, r.x, r.y)
+    g.cells[i].offset = label.translate(g.cells[i].offset.x, g.cells[i].offset.y)
+    g.cells[i].first = first
+    g.cells[i].last = last
+    g.cells[i].rect = bounds
+}
+
+// Three states keep forward references linear and reject cycles before recursing.
+fn resolve(mut g: Graph, raw: [ui.canvas.Pt], mut states: Vec<u8>, i: u64, depth: u64) fails { Problem } {
+    if i == NONE || states[i] == 2 { return }
+    if depth > 128 || states[i] == 1 { fail .Geometry }
+    states[i] = 1
+    let par = g.cells[i].parent
+    let parent = ui.Rect.zero()
+    let r = g.cells[i].rect
+    if par != NONE {
+        resolve(mut g, raw, mut states, par, depth + 1)?
+        parent = g.cells[par].rect
+        if g.cells[par].hidden || g.cells[par].collapsed { g.cells[i].hidden = true }
+    }
+    if g.cells[i].kind is .Edge {
+        let src = g.cells[i].source
+        let dst = g.cells[i].target
+        resolve(mut g, raw, mut states, src, depth + 1)?
+        resolve(mut g, raw, mut states, dst, depth + 1)?
+        if (src != NONE && g.cells[src].hidden) || (dst != NONE && g.cells[dst].hidden) {
+            g.cells[i].hidden = true
+        }
+        if !g.cells[i].hidden { g.route(i, raw, parent) }
+    } else {
+        if g.cells[i].relative && par != NONE {
+            let pos = if g.cells[par].kind is .Edge && !g.cells[par].hidden {
+                along(g.points[g.cells[par].first..g.cells[par].last + 1], r.x, r.y)
+            } else {
+                ui.canvas.Pt.new(parent.x + parent.w * r.x, parent.y + parent.h * r.y)
+            }
+            r.x = pos.x + g.cells[i].offset.x
+            r.y = pos.y + g.cells[i].offset.y
+            g.cells[i].offset = ui.canvas.Pt.new(0.0, 0.0)
+        } else {
+            r = r.offset(parent.x, parent.y)
+        }
+        if !std.f32.is_finite(r.x) || !std.f32.is_finite(r.y) ||
+            r.x.abs() > 100000000.0 || r.y.abs() > 100000000.0 { fail .Geometry }
+        g.cells[i].rect = r
+    }
+    states[i] = 2
+}
+
+fn layout(mut g: Graph) fails { Problem } {
+    let raw = std.mem.take(mut g.points)
+    g.points.reserve(raw.len())
+    let states = Vec.filled<u8>(g.cells.len(), 0)
+    for i in 0u64..g.cells.len() {
+        resolve(mut g, raw, mut states, i, 0)?
+        if g.cells[i].kind is .Layer { continue }
+        if g.cells[i].partial { g.partial += 1 }
+        if g.cells[i].hidden { continue }
+        let r = g.cells[i].rect
+        g.bounds = if g.blocks + g.edges == 0 { r } else { union(g.bounds, r) }
+        if g.cells[i].kind is .Edge { g.edges += 1 } else { g.blocks += 1 }
+    }
+}
+
+fn Book.load(book: Book, page: u64) -> Graph needs { std.sys.Fs } fails { Problem } {
+    let graph = parse(book.read(page)?)?
+    layout(mut graph)?
+    graph
+}

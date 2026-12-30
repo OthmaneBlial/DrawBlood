@@ -1,0 +1,225 @@
+namespace drawblood
+
+const NONE: u64 = std.u64.MAX
+const UNSET: f32 = 1.0e30
+
+@derive(Copy, Eq, Show)
+enum Kind { Layer, Vertex, Edge }
+
+struct Cell {
+    id: str = ""
+    label: str = ""
+    kind: Kind = .Layer
+    parent: u64 = NONE
+    source: u64 = NONE
+    target: u64 = NONE
+    style: u64 = 0
+    rect: ui.Rect = ui.Rect.zero()
+    offset: ui.canvas.Pt = ui.canvas.Pt.new(0.0, 0.0)
+    first: u64 = 0
+    last: u64 = 0
+    relative: bool = false
+    hidden: bool = false
+    collapsed: bool = false
+    partial: bool = false
+}
+
+struct Graph {
+    cells: Vec<Cell> = []
+    paints: Vec<Paint> = []
+    points: Vec<ui.canvas.Pt> = []
+    bounds: ui.Rect = ui.Rect.zero()
+    blocks: u64 = 0
+    edges: u64 = 0
+    partial: u64 = 0
+}
+
+// References may precede their cells. Release the two lookup tables after
+// replacing every ID reference with its index into the dense display array.
+struct Builder {
+    g: Graph = Graph {}
+    ids: Map<str, u64> = Map.new<str, u64>()
+    slots: Vec<u64> = []
+    styles: Map<str, u64> = Map.new<str, u64>()
+    wrapper_id: str = ""
+    wrapper_label: str = ""
+    pending: Cell = Cell {}
+    in_cell: bool = false
+    end_point: ui.canvas.Pt = ui.canvas.Pt.new(UNSET, UNSET)
+}
+
+fn Builder.ref_id(mut m: Builder, id: str) -> u64 {
+    if id.is_empty() { return NONE }
+    if m.ids.lookup(id) is .Some(i) { return i }
+    let i = m.slots.len()
+    m.slots.push(NONE)
+    m.ids.insert(id.clone(), i)
+    i
+}
+
+fn Builder.style(mut m: Builder, move value: str) -> u64 {
+    if m.styles.lookup(value) is .Some(i) { return i }
+    let i = m.g.paints.len()
+    m.g.paints.push(paint_style(value))
+    if m.styles.len() < 4096 && value.len() <= 2048 { m.styles.insert(move value, i) }
+    i
+}
+
+fn Builder.begin(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
+    if m.in_cell { fail .Format }
+    if m.g.cells.len() >= 1000000 { fail .Limit }
+    m.in_cell = true
+    let cell = Cell { id: std.mem.take(mut m.wrapper_id), label: std.mem.take(mut m.wrapper_label) }
+    let style = ""
+    let attrs = t.attrs(b)
+    while attrs.next(b) is .Some(a) {
+        if a.named(b, "id") && cell.id.is_empty() { cell.id = a.value(b) }
+        else if a.named(b, "value") && cell.label.is_empty() { cell.label = a.value(b) }
+        else if a.named(b, "style") { style = a.value(b) }
+        else if a.named(b, "parent") { cell.parent = m.ref_id(a.value(b)) }
+        else if a.named(b, "source") { cell.source = m.ref_id(a.value(b)) }
+        else if a.named(b, "target") { cell.target = m.ref_id(a.value(b)) }
+        else if a.named(b, "edge") && std.bytes.eq(a.raw_value(b), "1") { cell.kind = .Edge }
+        else if a.named(b, "vertex") && std.bytes.eq(a.raw_value(b), "1") { cell.kind = .Vertex }
+        else if a.named(b, "visible") { cell.hidden = std.bytes.eq(a.raw_value(b), "0") }
+        else if a.named(b, "collapsed") { cell.collapsed = std.bytes.eq(a.raw_value(b), "1") }
+    }
+    if !cell.id.is_empty() {
+        let slot = m.ref_id(cell.id)
+        if m.slots[slot] != NONE { fail .Format }
+        m.slots[slot] = m.g.cells.len()
+    }
+    cell.style = m.style(move style)
+    let paint = m.g.paints[cell.style]
+    cell.partial = paint.partial || cell.collapsed
+    if paint.html && (cell.label.contains("<") || cell.label.contains("&")) {
+        if cell.label.contains("<") && cell.label.replace("<br>", "").contains("<") { cell.partial = true }
+        cell.label = plain_label(cell.label)
+    }
+    if cell.kind is .Edge {
+        cell.first = m.g.points.len()
+        m.g.points.push(ui.canvas.Pt.new(UNSET, UNSET))
+        m.end_point = ui.canvas.Pt.new(UNSET, UNSET)
+    }
+    m.pending = move cell
+}
+
+fn Builder.finish_cell(mut m: Builder) fails { Problem } {
+    if !m.in_cell { fail .Format }
+    if m.pending.kind is .Edge {
+        m.pending.last = m.g.points.len()
+        m.g.points.push(m.end_point)
+    }
+    m.g.cells.push(std.mem.replace(mut m.pending, Cell {}))
+    m.in_cell = false
+}
+
+fn coord(a: xml.Attribute, b: [u8]) -> f32 fails { Problem } {
+    let n = std.num.parse_f32_bytes(a.raw_value(b)) catch { _ => fail .Geometry }
+    if !std.f32.is_finite(n) || n.abs() > 100000000.0 { fail .Geometry }
+    n
+}
+
+fn Builder.geometry(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
+    let r = ui.Rect.zero()
+    let attrs = t.attrs(b)
+    while attrs.next(b) is .Some(a) {
+        if a.named(b, "x") { r.x = coord(a, b)? }
+        else if a.named(b, "y") { r.y = coord(a, b)? }
+        else if a.named(b, "width") { r.w = coord(a, b)? }
+        else if a.named(b, "height") { r.h = coord(a, b)? }
+        else if a.named(b, "relative") { m.pending.relative = std.bytes.eq(a.raw_value(b), "1") }
+    }
+    if r.w < 0.0 || r.h < 0.0 { fail .Geometry }
+    m.pending.rect = r
+}
+
+fn Builder.point(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
+    let pt = ui.canvas.Pt.new(0.0, 0.0)
+    if t.attr(b, "x") is .Some(a) { pt.x = coord(a, b)? }
+    if t.attr(b, "y") is .Some(a) { pt.y = coord(a, b)? }
+    let role = attr(t, b, "as")
+    if role == "offset" { m.pending.offset = pt }
+    else if m.pending.kind is .Edge {
+        if role == "sourcePoint" { m.g.points[m.pending.first] = pt }
+        else if role == "targetPoint" { m.end_point = pt }
+        else {
+            if m.g.points.len() >= 4000000 { fail .Limit }
+            m.g.points.push(pt)
+        }
+    }
+}
+
+fn lookup(slots: [u64], i: u64) -> u64 {
+    if i == NONE { NONE } else { slots[i] }
+}
+
+fn Builder.finish(move m: Builder) -> Graph {
+    for c in mut m.g.cells {
+        let parent = lookup(m.slots, c.parent)
+        let source = lookup(m.slots, c.source)
+        let target = lookup(m.slots, c.target)
+        if (parent == NONE && c.parent != NONE) || (source == NONE && c.source != NONE) ||
+            (target == NONE && c.target != NONE) { c.partial = true }
+        c.parent = parent
+        c.source = source
+        c.target = target
+    }
+    move m.g
+}
+
+fn parse(data: [u8]) -> Graph fails { Problem } {
+    let s = xml.Scanner.new()
+    let m = Builder {}
+    let stack = Vec.new<str>()
+    let root = false
+    let model = false
+    let cursor: u64 = 0
+    loop {
+        let step = s.next() catch { _ => fail .Format }
+        match step {
+            .Eof => break
+            .NeedMore => {
+                let end = std.num.min(cursor + 65536, data.len())
+                s.try_push(data[cursor..end]) catch { _ => fail .Limit }
+                cursor = end
+                if end == data.len() { s.finish() }
+            }
+            .Token { token: t } => {
+                let b = s.buffer()
+                if t.kind is .Declaration { fail .Format }
+                if t.kind is .Text {
+                    if stack.is_empty() && !t.content(b).trim_ascii().is_empty() { fail .Format }
+                    continue
+                }
+                if !(t.kind is .StartTag | .EmptyTag | .EndTag) { continue }
+                if t.kind is .EndTag {
+                    let name = stack.pop() catch { _ => fail .Format }
+                    if !std.bytes.eq(t.qualified(b), name) { fail .Format }
+                    if name == "mxCell" { m.finish_cell()? }
+                    if name == "object" || name == "UserObject" { m.wrapper_id = ""; m.wrapper_label = "" }
+                    continue
+                }
+                if stack.len() >= 256 { fail .Limit }
+                if stack.is_empty() {
+                    if model || !t.named(b, "mxGraphModel") { fail .Format }
+                    model = true
+                } else if t.named(b, "root") && stack.len() == 1 { root = true }
+                else if t.named(b, "mxCell") {
+                    m.begin(t, b)?
+                    if t.kind is .EmptyTag { m.finish_cell()? }
+                } else if t.named(b, "mxGeometry") && m.in_cell { m.geometry(t, b)? }
+                else if t.named(b, "mxPoint") && m.in_cell { m.point(t, b)? }
+                else if (t.named(b, "object") || t.named(b, "UserObject")) && t.kind is .StartTag {
+                    m.wrapper_id = attr(t, b, "id")
+                    m.wrapper_label = attr(t, b, "label")
+                }
+                if t.kind is .StartTag {
+                    stack.push(std.bytes.to_str(t.qualified(b)) catch { _ => fail .Format })
+                }
+            }
+        }
+    }
+    if !model || !root || !stack.is_empty() { fail .Format }
+    m.finish()
+}

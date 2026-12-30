@@ -1,0 +1,59 @@
+namespace drawblood
+
+test "out-of-order group members, object labels, detached ends and waypoints" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="edge" edge="1" parent="group" source="a" target="b">
+            <mxGeometry relative="1"><Array as="points"><mxPoint x="85" y="20"/></Array></mxGeometry>
+        </mxCell>
+        <object id="a" label="&lt;b&gt;Jules&lt;/b&gt; &amp;amp; Léa&lt;br&gt;A">
+            <mxCell vertex="1" parent="group" style="html=1;rounded=1;fillColor=#112233;">
+                <mxGeometry x="10" y="10" width="40" height="20"/>
+            </mxCell>
+        </object>
+        <mxCell id="b" value="Target" vertex="1" parent="group" style="ellipse;">
+            <mxGeometry x="110" y="10" width="40" height="20"/>
+        </mxCell>
+        <mxCell id="group" style="group;" vertex="1" parent="1">
+            <mxGeometry x="100" y="-200" width="160" height="60"/>
+        </mxCell>
+        <mxCell id="wire" edge="1" parent="1">
+            <mxGeometry relative="1"><mxPoint x="4" y="9" as="sourcePoint"/>
+                <mxPoint x="-30" y="40" as="targetPoint"/></mxGeometry>
+        </mxCell>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    assert g.blocks == 3 && g.edges == 2
+    assert g.cells[2].source == 3 && g.cells[2].target == 4
+    assert g.cells[3].id == "a" && g.cells[3].label == "Jules & Léa\nA"
+    assert g.cells[3].rect.x == 110.0 && g.cells[3].rect.y == -190.0
+    assert g.points[0].x == 150.0 && g.points[1].x == 185.0 && g.points[2].x == 210.0
+    assert g.points[1].y == -180.0
+    assert g.points[3].x == 4.0 && g.points[4].y == 40.0
+    assert g.bounds.x == -30.0 && g.bounds.y == -200.0
+    assert g.partial == 1
+}
+
+test "relative children, hidden layers, unknown stencils and unresolved edges" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="1" vertex="1"><mxGeometry x="-60" y="10" width="200" height="70"/></mxCell>
+        <mxCell id="2" parent="1" vertex="1" style="shape=mxgraph.cisco.server;">
+            <mxGeometry relative="1" x="0.5" y="1"><mxPoint as="offset" x="-4" y="3"/></mxGeometry>
+        </mxCell>
+        <mxCell id="3" visible="0"/><mxCell id="4" parent="3" vertex="1"/>
+        <mxCell id="5" source="2" target="missing" edge="1"/>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    assert g.cells[1].rect.x == 36.0 && g.cells[1].rect.y == 83.0
+    assert g.cells[3].hidden && g.cells[4].hidden
+    assert g.blocks == 2 && g.edges == 0 && g.partial == 2
+}
+
+test "invalid XML, duplicate IDs, invalid numbers and recursive parents do not reach paint" {
+    for s in [r#"<mxCell id="a"/><mxCell id="a"/>"#, "<mxCell></root>",
+              r#"<mxCell><mxGeometry width="NaN"/></mxCell>"#] {
+        assert (try parse("<mxGraphModel><root>$s</root></mxGraphModel>")).is_err()
+    }
+    let g = parse(r#"<mxGraphModel><root><mxCell id="x" parent="x"/></root></mxGraphModel>"#)?
+    assert (try layout(mut g)) is .Err(.Geometry)
+}
