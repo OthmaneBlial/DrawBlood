@@ -3,7 +3,9 @@ namespace drawblood
 @derive(Copy, Eq)
 enum Shape { Box, Ellipse, Diamond, Text, Group, Lane, Triangle, Hexagon, Unknown }
 
-@derive(Copy)
+@derive(Copy, Eq)
+enum Vertical { Top, Middle, Bottom }
+
 struct Paint {
     shape: Shape = .Box
     fill: ui.Color = ui.Color.from_rgb(0xffffff, 1.0)
@@ -12,6 +14,9 @@ struct Paint {
     width: f32 = 1.0
     size: f32 = 12.0
     align: ui.TextAlign = .Center
+    vertical: Vertical = .Middle
+    label_x: ui.TextAlign = .Center
+    label_y: Vertical = .Middle
     bold: bool = false
     rounded: bool = false
     dashed: bool = false
@@ -48,6 +53,14 @@ fn style_number(s: str, fallback: f32, limit: f32) -> f32 {
     if n >= 0.0 && n <= limit { n } else { fallback }
 }
 
+fn horizontal(s: str) -> ui.TextAlign {
+    match s { "left" => .Left, "right" => .Right, _ => .Center }
+}
+
+fn vertical(s: str) -> Vertical {
+    match s { "top" => .Top, "bottom" => .Bottom, _ => .Middle }
+}
+
 fn paint_style(s: str) -> Paint {
     let p = Paint {}
     if s.len() > 65536 { return Paint { shape: .Unknown, partial: true } }
@@ -79,7 +92,10 @@ fn paint_style(s: str) -> Paint {
                 p.bold = bits % 2 == 1
                 if bits > 1 { p.partial = true }
             }
-            "align" => p.align = match v { "left" => .Left, "right" => .Right, _ => .Center }
+            "align" => p.align = horizontal(v)
+            "verticalAlign" => p.vertical = vertical(v)
+            "labelPosition" => p.label_x = horizontal(v)
+            "verticalLabelPosition" => p.label_y = vertical(v)
             "strokeWidth" => p.width = style_number(v, 1.0, 100.0)
             "rounded" => p.rounded = v == "1"
             "dashed" => p.dashed = v == "1"

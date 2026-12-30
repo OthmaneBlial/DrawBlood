@@ -69,7 +69,7 @@ fn miniature(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
             for c in g.cells {
                 if c.hidden || !(c.kind is .Vertex) { continue }
                 let p = g.paints[c.style]
-                let r = t.box(c.area)
+                let r = t.box(c.rect)
                 if p.shape is .Group | .Lane | .Text { continue }
                 quad(mut v, r, p.fill, 1.0, p.line.scale_alpha(0.7), 0.65)
             }

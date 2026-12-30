@@ -167,17 +167,16 @@ fn caption(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection) {
     let face = if p.bold { ui.FACE_BOLD } else { ui.FACE_REGULAR }
     let font = ui.Font.aligned(size, face, p.align)
     let edge = c.kind is .Edge
-    let box = if p.shape is .Lane { c.area } else { c.rect }
-    let at = if edge { t.pt(c.offset) } else { t.pt(center(box).translate(c.offset.x, c.offset.y)) }
-    let w = if edge || box.w < 1.0 {
-        std.num.clamp(c.label.len().to_f32() * size * 0.68, 32.0, 360.0 * t.z + 32.0)
-    } else { std.num.max(4.0, (box.w - 6.0) * t.z) }
+    let box = if p.shape is .Lane { c.area.with_h(26.0) } else { label_frame(c, p) }
+    let at = t.pt(center(box))
+    let w = std.num.max(4.0, (box.w - 6.0) * t.z)
     let pitch = size * 1.22
     let label = c.label[..c.label.floor_char_boundary(std.num.min(4096u64, c.label.len()))].clone()
     let lines = label_lines(mut v, label, w, font)
     let h = pitch * lines.len().to_f32()
     let x = at.x - w * 0.5
-    let y = if p.shape is .Lane { (box.y + 13.0 - t.view.y) * t.z - h * 0.5 } else { at.y - h * 0.5 }
+    let slack = std.num.max(0.0, (box.h - 4.0) * t.z - h) * 0.5
+    let y = at.y - h * 0.5 + match p.vertical { .Top => -slack, .Bottom => slack, .Middle => 0.0 }
     if edge { quad(mut v, ui.Rect.new(x - 1.0, y - 1.0, w + 2.0, h + 2.0), ui.Color.from_rgb(0xffffff, 0.95), 3.0) }
     for i in 0u64..lines.len() {
         let r = ui.Rect.new(x, y + pitch * i.to_f32(), w, pitch)

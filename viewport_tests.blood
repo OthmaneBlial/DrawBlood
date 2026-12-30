@@ -55,3 +55,16 @@ test "the page thumbnail has fixed memory and keeps isolated blocks on both side
     }
     assert visible == 2
 }
+
+test "external labels remain visible without moving vertices or connector anchors" {
+    let c = Cell { kind: .Vertex, label: "Initial", rect: ui.Rect.new(0.0, 0.0, 60.0, 13.0) }
+    let right = paint_style("labelPosition=right;align=left;")
+    let top = paint_style("verticalLabelPosition=top;verticalAlign=bottom;")
+    assert label_frame(c, right).x == 60.0
+    assert label_frame(c, top).bottom() < 0.0 && top.vertical is .Bottom
+    c.area = coverage(c, right)
+    let g = Graph { bounds: c.area, cells: [move c] }
+    let grid = index_graph(g)
+    assert grid.visible(g, ui.Rect.new(68.0, 0.0, 18.0, 20.0)).len() == 1
+    assert g.cells[0].rect.w == 60.0
+}

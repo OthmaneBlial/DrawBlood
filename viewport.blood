@@ -44,18 +44,24 @@ fn intersects(a: ui.Rect, b: ui.Rect) -> bool {
     a.right() >= b.x && b.right() >= a.x && a.bottom() >= b.y && b.bottom() >= a.y
 }
 
-fn coverage(c: Cell, paint: Paint) -> ui.Rect {
+// Use the same world-space label frame for culling and drawing. The original
+// rectangle is still used for children, connector anchors and model exports.
+fn label_frame(c: Cell, p: Paint) -> ui.Rect {
     let r = c.rect
-    if c.label.is_empty() { return r }
-    if c.kind is .Edge || r.w == 0.0 || r.h == 0.0 {
-        let w = std.num.clamp(c.label.len().to_f32() * paint.size * 0.58, 24.0, 360.0)
-        let h = paint.size * 1.5
-        let cx = if c.kind is .Edge { c.offset.x } else { center(r).x + c.offset.x }
-        let cy = if c.kind is .Edge { c.offset.y } else { center(r).y + c.offset.y }
-        return union(r, ui.Rect.new(cx - w * 0.5, cy - h * 0.5, w, h))
+    if c.kind is .Vertex && r.w > 0.0 && r.h > 0.0 && p.label_x is .Center && p.label_y is .Middle {
+        return r.offset(c.offset.x, c.offset.y)
     }
-    if c.offset.x != 0.0 || c.offset.y != 0.0 { return union(r, r.offset(c.offset.x, c.offset.y)) }
-    r
+    let w = std.num.clamp(c.label.len().to_f32() * p.size * 0.68 + 12.0, 32.0, 366.0)
+    let h = p.size * 1.5
+    if c.kind is .Edge { return ui.Rect.new(c.offset.x - w * 0.5, c.offset.y - h * 0.5, w, h) }
+    let x = match p.label_x { .Left => r.x - w, .Right => r.right(), _ => center(r).x - w * 0.5 }
+    let y = match p.label_y { .Top => r.y - h - 2.0, .Bottom => r.bottom() + 2.0, .Middle => center(r).y - h * 0.5 }
+    ui.Rect.new(x + c.offset.x, y + c.offset.y, w, h)
+}
+
+fn coverage(c: Cell, p: Paint) -> ui.Rect {
+    if c.label.is_empty() || p.shape is .Lane { return c.rect }
+    union(c.rect, label_frame(c, p))
 }
 
 struct Tile {
