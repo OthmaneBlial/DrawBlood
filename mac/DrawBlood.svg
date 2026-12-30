@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="glass" x2=".28" y2="1">
+      <stop stop-color="#ff7368"/>
+      <stop offset=".44" stop-color="#e72f4d"/>
+      <stop offset="1" stop-color="#9f073c"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffa09b"/>
+      <stop offset="1" stop-color="#860338"/>
+    </linearGradient>
+    <linearGradient id="ivory" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#ffeaed"/>
+    </linearGradient>
+  </defs>
+  <rect x="101" y="115" width="822" height="822" rx="188" fill="#440729" opacity=".12"/>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#rim)"/>
+  <rect x="106" y="106" width="812" height="808" rx="183" fill="url(#glass)"/>
+  <path d="M321 375v51q0 54 54 54h274q54 0 54-54v-51M512 480v115"
+        fill="none" stroke="#ffe0de" stroke-width="46"/>
+  <g fill="#7e0932" opacity=".35" transform="translate(0 13)">
+    <rect x="219" y="242" width="204" height="155" rx="45"/>
+    <rect x="601" y="242" width="204" height="155" rx="45"/>
+    <path d="M512 512c-38 50-132 110-132 185a132 126 0 0 0 264 0c0-75-94-135-132-185z"/>
+  </g>
+  <g fill="url(#ivory)">
+    <rect x="219" y="242" width="204" height="155" rx="45"/>
+    <rect x="601" y="242" width="204" height="155" rx="45"/>
+    <path d="M512 512c-38 50-132 110-132 185a132 126 0 0 0 264 0c0-75-94-135-132-185z"/>
+  </g>
+  <path d="M442 698q4 51 58 62" fill="none" stroke="#df2550" stroke-width="32" stroke-linecap="round"/>
+</svg>

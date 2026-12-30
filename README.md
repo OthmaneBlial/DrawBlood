@@ -23,7 +23,8 @@ On an Apple Silicon Mac with macOS 15 or later, Xcode Command Line Tools and
 blood pkg fetch
 blood check
 blood test
-blood run
+./build.sh
+open build/DrawBlood.app
 ```
 
 The compiler is pinned in `package.blood` and package contents in `package.lock`.
