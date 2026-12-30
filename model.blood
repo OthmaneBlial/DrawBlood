@@ -92,7 +92,8 @@ fn Builder.begin(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
     }
     cell.style = m.style(move style)
     let paint = m.g.paints[cell.style]
-    cell.partial = paint.partial || cell.collapsed
+    cell.partial = paint.partial || cell.collapsed || cell.label.len() > 4096 ||
+        (cell.kind is .Vertex && paint.dashed && !(paint.shape is .Line))
     if paint.html && (cell.label.contains("<") || cell.label.contains("&")) {
         if cell.label.contains("<") && cell.label.replace("<br>", "").contains("<") { cell.partial = true }
         cell.label = plain_label(cell.label)

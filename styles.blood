@@ -1,7 +1,7 @@
 namespace drawblood
 
 @derive(Copy, Eq)
-enum Shape { Box, Ellipse, Diamond, Text, Group, Lane, Triangle, Hexagon, Unknown }
+enum Shape { Box, Ellipse, Diamond, Text, Group, Lane, Triangle, Hexagon, Line, Table, Unknown }
 
 @derive(Copy, Eq)
 enum Vertical { Top, Middle, Bottom }
@@ -20,6 +20,7 @@ struct Paint {
     bold: bool = false
     rounded: bool = false
     dashed: bool = false
+    upright: bool = false
     start_arrow: bool = false
     end_arrow: bool = true
     orthogonal: bool = false
@@ -79,7 +80,9 @@ fn paint_style(s: str) -> Paint {
                     "group" => Shape.Group
                     "swimlane" => Shape.Lane
                     "text" | "edgeLabel" => Shape.Text
-                    "connector" | "line" => Shape.Box
+                    "connector" => Shape.Box
+                    "line" => Shape.Line
+                    "partialRectangle" | "table" | "tableRow" => Shape.Table
                     _ => Shape.Unknown
                 }
             }
@@ -116,17 +119,23 @@ fn paint_style(s: str) -> Paint {
             "exitY" => p.exit_y = style_number(v, -1.0, 1.0)
             "entryX" => p.entry_x = style_number(v, -1.0, 1.0)
             "entryY" => p.entry_y = style_number(v, -1.0, 1.0)
-            "image" | "gradientColor" | "direction" | "backgroundOutline" | "stencil" => {
+            "direction" => {
+                p.upright = v == "north" || v == "south"
+                if v == "west" { p.partial = true }
+            }
+            "horizontal" | "startFill" | "endFill" => { if v == "0" { p.partial = true } }
+            "image" | "gradientColor" | "fontFamily" | "backgroundOutline" | "stencil" => {
                 if v != "none" { p.partial = true }
             }
-            "rotation" | "sketch" | "curved" | "shadow" | "flipH" | "flipV" => {
+            "rotation" | "sketch" | "curved" | "shadow" | "flipH" | "flipV" | "comic" |
+            "spacingLeft" | "spacingTop" | "spacingRight" | "spacingBottom" => {
                 if v != "0" { p.partial = true }
             }
             "opacity" | "fillOpacity" | "strokeOpacity" => { if v != "100" { p.partial = true } }
             _ => {}
         }
     }
-    if p.shape is .Unknown | .Lane { p.partial = true }
+    if p.shape is .Unknown | .Lane | .Table || (p.upright && !(p.shape is .Line)) { p.partial = true }
     p
 }
 

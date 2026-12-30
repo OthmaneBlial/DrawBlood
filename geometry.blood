@@ -82,6 +82,7 @@ fn Graph.route(mut g: Graph, i: u64, raw: [ui.canvas.Pt], parent: ui.Rect) {
         }
     }
     let last = g.points.len()
+    if p.rounded && last > first + 1 { g.cells[i].partial = true }
     g.points.push(b)
     if source != NONE { g.points[first] = anchor(g, source, g.points[first + 1], p.exit_x, p.exit_y) }
     if target != NONE { g.points[last] = anchor(g, target, g.points[last - 1], p.entry_x, p.entry_y) }

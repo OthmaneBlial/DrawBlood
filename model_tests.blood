@@ -68,3 +68,17 @@ test "auto-sized lane titles follow their children while XML geometry stays inta
     assert g.cells[0].area.x == 396.0 && g.cells[0].area.y == -122.0
     assert g.bounds.w == 132.0
 }
+
+test "simplified tables, line directions and unimplemented styles are distinguished" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="a" vertex="1" style="line;direction=south;dashed=1;"/>
+        <mxCell id="b" vertex="1" style="shape=partialRectangle;strokeColor=inherit;"/>
+        <mxCell id="c" vertex="1" style="fontFamily=Georgia;"/>
+        <mxCell id="d" vertex="1" style="dashed=1;"/>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    let a = g.paints[g.cells[0].style]
+    assert a.shape is .Line && a.upright && !g.cells[0].partial
+    assert g.paints[g.cells[1].style].shape is .Table
+    assert g.partial == 3 && g.blocks == 4
+}

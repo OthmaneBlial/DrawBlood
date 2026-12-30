@@ -101,6 +101,7 @@ fn warning(c: Cell, paint: Paint) -> str {
     if c.collapsed { return "Collapsed group" }
     if paint.shape is .Unknown { return "Unsupported shape" }
     if paint.shape is .Lane { return "Simplified swimlane" }
+    if paint.shape is .Table { return "Approximate cell borders" }
     if c.kind is .Edge { return "Approximate connector" }
     if paint.html { return "Plain text or partial style" }
     "Partial style"
