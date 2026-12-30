@@ -51,6 +51,45 @@ frame were higher in the final series. The [per-frame logs](results/) measure
 the Metal work offscreen. Live window measurements include application
 event handling and the display compositor.
 
+### Repeat while the Mac was in use
+
+We repeated the same paired experiments against
+[`9e3028a`](https://github.com/OthmaneBlial/DrawBlood/commit/9e3028ab60ed6fb4dafde2ae545bc61fa5e9f4f6)
+while other work continued on the desktop. Absolute times changed
+substantially. Compare builds within each series. The [20 reader timings
+and 2,880 frames](results/desktop-in-use/) are separate from the first series.
+
+| Reader | Load before | Load after | RSS before | RSS after |
+|---|---:|---:|---:|---:|
+| Plain XML | 252.6 ms | 239.6 ms | 138.7 MiB | 48.8 MiB |
+| Compressed | 302.7 ms | 258.1 ms | 167.6 MiB | 49.3 MiB |
+
+| Renderer | Frame median | Frame p95 | Slowest frame | Over 16.67 ms |
+|---|---:|---:|---:|---:|
+| First build | 9.405 ms | 17.196 ms | 135.203 ms | 124 / 1,440 |
+| Later build | 9.433 ms | 18.085 ms | 120.370 ms | 99 / 1,440 |
+
+The later build used less memory and missed the 16.67 ms threshold fewer
+times. Its median and p95 were slower in this repeat. Both builds use
+Blood. The memory difference measures the effect of changes to the reader,
+including how it reserves storage and streams compressed input.
+
+```sh
+python3 bench/report.py bench/results/desktop-in-use/*.tsv
+```
+
+### Live allocator snapshots
+
+The resident column of `MALLOC_LARGE (empty)` in `vmmap -summary` fell
+from **94.7 to 4.6 MiB** on the plain grid and from **99.9 to 4.6 MiB**
+on its compressed equivalent. These figures describe empty large allocations
+left resident at the end of one instrumented run per build and file. They
+are separate from peak RSS over a complete launch.
+
+The two six-second captures on `9e3028a` showed no AppKit menu-throttling
+frames among 4,692 and 4,914 main-thread samples. See the [interactive
+results](RESULTS.md#what-changed-since-the-first-build) for the regression.
+
 ## Repeat this profile
 
 Follow the [setup and zoom instructions](README.md) to create the grid,
@@ -80,15 +119,17 @@ binary with symbols, capture samples during launch and several zoom sweeps,
 then inspect the allocator. Repeat for `grid-z.drawio` and the older source.
 
 ```sh
+xcrun swiftc -O bench/profile.swift -o build/profile
 blood build --frozen --release --symbols -o build/DrawBlood-profile
-build/DrawBlood-profile "$PWD/build/grid.drawio" &
-pid=$!
-sample "$pid" 6 1 -file build/DrawBlood.sample
-vmmap -summary "$pid"
+build/profile grid > build/grid.vmmap
+build/profile grid-z > build/grid-z.vmmap
 ```
 
-For the interactive sample, start the zoom after about 1.4 seconds. The
-recorded input was four rounds of 20 zoom-out and 20 zoom-in key presses
-at 22 ms intervals. These diagnostic captures run separately from timed
-trials. They can contain local paths, so the repository contains only the
-aggregated observations and the timing logs.
+The [driver](profile.swift) requires Accessibility permission for the
+terminal. It starts `sample` for six seconds at 1 ms intervals. After
+1.4 seconds it sends the process it launched four rounds of 20 zoom-out
+and 20 zoom-in commands at 22 ms intervals. It takes a `vmmap` snapshot
+and terminates that viewer. To repeat with the earlier build, compile it
+from `$older` into the same profile binary path first. Save the original
+`.sample` and `.vmmap` logs before repeating. The logs can contain local
+paths. The repository includes only timings and aggregate observations.
