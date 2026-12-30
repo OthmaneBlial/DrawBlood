@@ -12,6 +12,7 @@ def figure(records):
     apps = ("DrawBlood", "draw.io")
     trials = [[r for r in rows if r["app"] == app and r["status"] == "ok"] for app in apps]
     assert all(len(group) == 3 for group in trials)
+    assert all(len({r.get("executable_sha256") for r in group}) == 1 for group in trials)
     assert all(r["sent"] == 60 and r["burst_ms"] == 3000 for group in trials for r in group)
 
     def medians(field, divisor):

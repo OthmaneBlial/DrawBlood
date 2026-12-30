@@ -1,11 +1,12 @@
 """Measure fresh GUI processes on one Mac. See bench/README.md for setup and limits."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+
+from pages import digest
 
 # Keep Electron framework and profile symlinks out of Blood's package scanner.
 TOOLS = Path.home() / "Library/Caches/DrawBlood/bench"
@@ -37,6 +38,7 @@ def trial(app, source, output, extended):
         command.append(f"--user-data-dir={profile}")
     env = dict(os.environ, SNAPSHOT=str(output), EXTENDED=str(int(extended)))
     result = json.loads(subprocess.check_output(command, env=env))
+    result["executable_sha256"] = digest(exe).hex()
     if result["status"] == "ok":
         assert 0 < result["first_ms"] <= result["probe_ms"] <= result["response_ms"]
         assert result["sent"] == 60 and result["samples"] > 0 and result["peak_rss"] > 0
@@ -63,7 +65,7 @@ if __name__ == "__main__":
     with (folder / "results.jsonl").open("w") as log:
         for key in args.files:
             path = FILES[key]
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            checksum = digest(path).hex()
             stopped = set()
             for i in range(args.trials):
                 # Rotate which viewer goes first on the same input.
@@ -72,7 +74,7 @@ if __name__ == "__main__":
                     if name in stopped:
                         continue
                     data = trial(name, path, folder / f"{key}-{name}-{i+1}", args.extended)
-                    data.update(trial=i + 1, sha256=digest, extended=args.extended)
+                    data.update(trial=i + 1, sha256=checksum, extended=args.extended)
                     print(json.dumps(data, separators=(",", ":")), file=log, flush=True)
                     print(f"{key} {name} #{i+1} {data['status']} {data['first_ms']} ms "
                           f"{data['peak_rss']/2**20:.1f} MiB {len(data['changes_ms'])} changes", flush=True)
@@ -82,5 +84,5 @@ if __name__ == "__main__":
                         parser.exit(3, "The benchmark window lost focus. Rerun on a quiet desktop.\n")
                     elif data["status"] != "ok":
                         raise RuntimeError(data)
-            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            if digest(path).hex() != checksum:
                 raise RuntimeError(f"Input changed during measurement: {path}")

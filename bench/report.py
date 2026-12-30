@@ -10,6 +10,7 @@ import sys
 
 def windows(path):
     groups = defaultdict(list)
+    binaries = {}
     for line in path.read_text().splitlines():
         r = json.loads(line)
         if r["status"] != "ok":
@@ -19,6 +20,10 @@ def windows(path):
         assert stamps == sorted(stamps) and r["sent"] == 60 and r["burst_ms"] == 3000
         if "front_steps" in r:
             assert r["front_steps"] == r["sent"] and r["probe_front"]
+        if "executable_sha256" in r:
+            digest = r["executable_sha256"]
+            assert len(bytes.fromhex(digest)) == 32
+            assert binaries.setdefault(r["app"], digest) == digest, f"Mixed binaries for {r['app']}"
         gap = max(b - a for a, b in pairwise(stamps))
         groups[r["file"], r["app"], r["sha256"]].append((
             r["first_ms"], r["response_ms"], r["peak_rss"] / 2**20,

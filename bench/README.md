@@ -189,7 +189,10 @@ Each run writes JSON Lines and two PNGs per completed trial in a new
 `build/trials-*` directory. Inspect each pair for a visible diagram and a
 changed scale. The detector is specific to these light, colored fixtures.
 Reject a pair containing a splash, a modal or a false response. The runner
-checks that the files keep the same SHA-256 throughout. There are three
+checks that the files keep the same SHA-256 throughout. It also hashes
+the app's main executable after the timer stops. The reporter rejects
+different recorded hashes for the same app in a series. Older records
+have only the document hash. There are three
 fresh processes per app and file, rotating the order. The OS file cache
 is left warm. No project application has a special benchmark rendering mode.
 Keep the benchmark window in front. The meter allows 1.5 seconds after the
