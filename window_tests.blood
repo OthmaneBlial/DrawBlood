@@ -32,7 +32,7 @@ test "the canvas handles a complete drag in one event batch, then wheel and trac
 }
 
 test "switching pages evicts old cells and updates matches and incomplete rendering details" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, Deflate } {
         std.sys.write_text("demo.drawio", r#"<mxfile>
           <diagram name="A"><mxGraphModel><root><mxCell id="a" value="Lime" vertex="1"/></root></mxGraphModel></diagram>
           <diagram name="B"><mxGraphModel><root><mxCell id="b" value="Line" vertex="1" style="shape=missing;"/></root></mxGraphModel></diagram>

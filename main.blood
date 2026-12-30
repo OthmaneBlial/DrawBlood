@@ -13,7 +13,7 @@ fn file_path(source: u32) -> str needs { Mac } {
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost, Mac, std.sys.Host } {
+    provide { ui.WindowHost, Mac, std.sys.Host, Deflate } {
         Mac.prepare()
         let sh = ui.Window.open(WIDTH, HEIGHT, "DrawBlood", .Light, .Standard { unified_toolbar: true, min_w_pt: 820.0, min_h_pt: 500.0 })
         defer sh.close()

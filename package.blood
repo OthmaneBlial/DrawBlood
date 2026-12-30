@@ -4,9 +4,10 @@ Package {
     toolchain: "0.0.27"
     entry: "drawblood.main"
     ffi: .Some { value: Ffi {
-        symbols: ["db_prepare", "db_file", "db_pinch"]
+        symbols: ["db_prepare", "db_file", "db_pinch", "db_inflate_open", "db_inflate_read", "db_inflate_close"]
         macos: Link {
-            c_sources: ["mac/files.m"]
+            c_sources: ["mac/files.m", "mac/inflate.c"]
+            libs: ["compression"]
             c_flags: ["-fobjc-arc"]
             frameworks: ["AppKit", "UniformTypeIdentifiers"]
         }

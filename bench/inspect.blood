@@ -25,7 +25,7 @@ fn dump(g: drawblood.Graph) needs { std.sys.Stdio } fails { std.sys.IoError } {
 }
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, drawblood.Deflate } {
         let args = std.os.args()
         let cells = args.len() > 0 && args[0] == "--cells"
         let status: u8 = 0

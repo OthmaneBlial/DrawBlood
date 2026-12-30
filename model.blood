@@ -191,12 +191,18 @@ fn parser(head: [u8], size: u64) -> Parser {
         count += 1
         at += 7
     }
-    let n = std.num.min(262144u64, count * size / head.len() * 11 / 10)
-    p.builder.g.cells.reserve(n)
-    p.builder.g.points.reserve(n)
-    p.builder.ids.reserve(n)
-    p.builder.slots.reserve(n)
+    p.builder.reserve(count * size / head.len())
     p
+}
+
+fn Builder.reserve(mut m: Builder, estimate: u64) {
+    let n = std.num.min(262144u64, estimate * 11 / 10)
+    if n <= m.g.cells.len() { return }
+    let more = n - m.g.cells.len()
+    m.g.cells.reserve(more)
+    m.g.points.reserve(more)
+    m.ids.reserve(more)
+    m.slots.reserve(more)
 }
 
 fn Parser.feed(mut p: Parser, data: [u8], last: bool) fails { Problem } {

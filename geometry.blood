@@ -175,7 +175,7 @@ fn layout(mut g: Graph) fails { Problem } {
     }
 }
 
-fn Book.load(book: Book, page: u64) -> Graph needs { std.sys.Fs } fails { Problem } {
+fn Book.load(book: Book, page: u64) -> Graph needs { std.sys.Fs, Deflate } fails { Problem } {
     let graph = book.read(page)?
     layout(mut graph)?
     graph
