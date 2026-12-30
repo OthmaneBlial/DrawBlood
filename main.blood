@@ -1,0 +1,20 @@
+namespace drawblood
+
+@derive(Copy, Eq) enum Msg { Close }
+@derive(Copy) struct Viewer {}
+
+fn draw(_s: Viewer, mut v: ui.View<Msg>) {
+    v.col("window", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(32.0) }) { mut v =>
+        v.label("DrawBlood")
+        v.label("A read-only workspace for draw.io diagrams")
+        v.button("close", "Close", .Close)
+    }
+}
+
+fn on(mut _s: Viewer, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match msg { .Close => cmds.quit() }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.app.run("DrawBlood", 1120.0, 740.0, Viewer {}, draw, on) }
+}

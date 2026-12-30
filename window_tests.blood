@@ -1,0 +1,10 @@
+namespace drawblood
+
+test "the native workspace fills a resized window" {
+    let scene = ui.Scene.open<Msg>(64, 800.0, 500.0)
+    scene.prefer(.Instant)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(Viewer {}, mut shell, ui.OutlineText {}, draw)
+    let .Some(box) = scene.rect_of(ui.key("window")) else { assert false; return }
+    assert box.w == 800.0 && box.h == 500.0
+}
