@@ -169,58 +169,92 @@ fn Builder.finish(move m: Builder) -> Graph {
     move m.g
 }
 
-fn parse(data: [u8]) -> Graph fails { Problem } {
-    let s = xml.Scanner.new()
-    let m = Builder {}
-    let stack = Vec.new<str>()
-    let root = false
-    let model = false
-    let cursor: u64 = 0
+const XML_CHUNK: u64 = 65536
+
+struct Parser {
+    scanner: xml.Scanner = xml.Scanner.new()
+    builder: Builder = Builder {}
+    stack: Vec<str> = []
+    root: bool = false
+    model: bool = false
+}
+
+// Estimate density from one chunk. Counts never affect the parser's hard limits.
+fn parser(head: [u8], size: u64) -> Parser {
+    let p = Parser {}
+    if size < 1048576 || head.is_empty() { return p }
+    let at: u64 = 0
+    let count: u64 = 0
     loop {
-        let step = s.next() catch { _ => fail .Format }
+        at = head.find(at, head.len(), "<mxCell")
+        if at == head.len() { break }
+        count += 1
+        at += 7
+    }
+    let n = std.num.min(262144u64, count * size / head.len() * 11 / 10)
+    p.builder.g.cells.reserve(n)
+    p.builder.g.points.reserve(n)
+    p.builder.ids.reserve(n)
+    p.builder.slots.reserve(n)
+    p
+}
+
+fn Parser.feed(mut p: Parser, data: [u8], last: bool) fails { Problem } {
+    p.scanner.try_push(data) catch { _ => fail .Limit }
+    if last { p.scanner.finish() }
+    loop {
+        let step = p.scanner.next() catch { _ => fail .Format }
         match step {
-            .Eof => break
-            .NeedMore => {
-                let end = std.num.min(cursor + 65536, data.len())
-                s.try_push(data[cursor..end]) catch { _ => fail .Limit }
-                cursor = end
-                if end == data.len() { s.finish() }
-            }
+            .Eof | .NeedMore => break
             .Token { token: t } => {
-                let b = s.buffer()
+                let b = p.scanner.buffer()
                 if t.kind is .Declaration { fail .Format }
                 if t.kind is .Text {
-                    if stack.is_empty() && !t.content(b).trim_ascii().is_empty() { fail .Format }
+                    if p.stack.is_empty() && !t.content(b).trim_ascii().is_empty() { fail .Format }
                     continue
                 }
                 if !(t.kind is .StartTag | .EmptyTag | .EndTag) { continue }
                 if t.kind is .EndTag {
-                    let name = stack.pop() catch { _ => fail .Format }
+                    let name = p.stack.pop() catch { _ => fail .Format }
                     if !std.bytes.eq(t.qualified(b), name) { fail .Format }
-                    if name == "mxCell" { m.finish_cell()? }
-                    if name == "object" || name == "UserObject" { m.wrapper_id = ""; m.wrapper_label = "" }
+                    if name == "mxCell" { p.builder.finish_cell()? }
+                    if name == "object" || name == "UserObject" { p.builder.wrapper_id = ""; p.builder.wrapper_label = "" }
                     continue
                 }
-                if stack.len() >= 256 { fail .Limit }
-                if stack.is_empty() {
-                    if model || !t.named(b, "mxGraphModel") { fail .Format }
-                    model = true
-                } else if t.named(b, "root") && stack.len() == 1 { root = true }
+                if p.stack.len() >= 256 { fail .Limit }
+                if p.stack.is_empty() {
+                    if p.model || !t.named(b, "mxGraphModel") { fail .Format }
+                    p.model = true
+                } else if t.named(b, "root") && p.stack.len() == 1 { p.root = true }
                 else if t.named(b, "mxCell") {
-                    m.begin(t, b)?
-                    if t.kind is .EmptyTag { m.finish_cell()? }
-                } else if t.named(b, "mxGeometry") && m.in_cell { m.geometry(t, b)? }
-                else if t.named(b, "mxPoint") && m.in_cell { m.point(t, b)? }
+                    p.builder.begin(t, b)?
+                    if t.kind is .EmptyTag { p.builder.finish_cell()? }
+                } else if t.named(b, "mxGeometry") && p.builder.in_cell { p.builder.geometry(t, b)? }
+                else if t.named(b, "mxPoint") && p.builder.in_cell { p.builder.point(t, b)? }
                 else if (t.named(b, "object") || t.named(b, "UserObject")) && t.kind is .StartTag {
-                    m.wrapper_id = attr(t, b, "id")
-                    m.wrapper_label = attr(t, b, "label")
+                    p.builder.wrapper_id = attr(t, b, "id")
+                    p.builder.wrapper_label = attr(t, b, "label")
                 }
                 if t.kind is .StartTag {
-                    stack.push(std.bytes.to_str(t.qualified(b)) catch { _ => fail .Format })
+                    p.stack.push(std.bytes.to_str(t.qualified(b)) catch { _ => fail .Format })
                 }
             }
         }
     }
-    if !model || !root || !stack.is_empty() { fail .Format }
-    m.finish()
+}
+
+fn Parser.finish(move p: Parser) -> Graph fails { Problem } {
+    if !p.model || !p.root || !p.stack.is_empty() { fail .Format }
+    p.builder.finish()
+}
+
+fn parse(data: [u8]) -> Graph fails { Problem } {
+    let p = parser(data[..std.num.min(XML_CHUNK, data.len())], data.len())
+    let cursor: u64 = 0
+    while cursor < data.len() {
+        let end = std.num.min(cursor + XML_CHUNK, data.len())
+        p.feed(data[cursor..end], end == data.len())?
+        cursor = end
+    }
+    p.finish()?
 }

@@ -106,7 +106,7 @@ fn decode_page(b: [u8]) -> Vec<u8> fails { Problem } {
     std.enc.percent_decode_bytes(inflated) catch { _ => fail .Compression }
 }
 
-fn Book.read(book: Book, page: u64) -> Vec<u8> needs { std.sys.Fs } fails { Problem } {
+fn Book.read(book: Book, page: u64) -> Graph needs { std.sys.Fs } fails { Problem } {
     if page >= book.pages.len() { fail .Format }
     let start = book.pages[page].start
     let size = book.pages[page].end - start
@@ -115,14 +115,32 @@ fn Book.read(book: Book, page: u64) -> Vec<u8> needs { std.sys.Fs } fails { Prob
     defer std.sys.Fs.close_quiet(move fd)
     let stamp = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
     if stamp != book.stamp { fail .Changed }
-    let bytes = std.sys.Fs.read_exact_at(fd, start, size) catch { _ => fail .File }
+    let head = std.sys.Fs.read_exact_at(fd, start, std.num.min(size, XML_CHUNK)) catch { _ => fail .File }
+    let first = head.view_of().trim_ascii_start()
+    if first.starts_with("<") && !first.starts_with("<![CDATA[") && first.len() >= 9 {
+        let p = parser(head, size)
+        p.feed(head, size == head.len())?
+        let cursor = head.len()
+        while cursor < size {
+            let count = std.num.min(size - cursor, XML_CHUNK)
+            let chunk = std.sys.Fs.read_exact_at(fd, start + cursor, count) catch { _ => fail .File }
+            cursor += count
+            p.feed(chunk, cursor == size)?
+        }
+        let after = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
+        if after != stamp { fail .Changed }
+        return p.finish()?
+    }
+    let bytes = if size == head.len() { move head } else {
+        std.sys.Fs.read_exact_at(fd, start, size) catch { _ => fail .File }
+    }
     let data = bytes.view_of().trim_ascii()
     if data.is_empty() { fail .Format }
     if data.starts_with("<![CDATA[") && data.ends_with("]]>") {
         let inner = data[9..data.len() - 3].trim_ascii()
-        if inner.starts_with("<") { return inner.to_vec() }
-        return decode_page(inner)?
+        if inner.starts_with("<") { return parse(inner)? }
+        return parse(decode_page(inner)?)?
     }
-    if data.starts_with("<") { return bytes }
-    decode_page(data)?
+    if data.starts_with("<") { return parse(data)? }
+    parse(decode_page(data)?)?
 }

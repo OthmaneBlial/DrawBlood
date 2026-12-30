@@ -176,7 +176,7 @@ fn layout(mut g: Graph) fails { Problem } {
 }
 
 fn Book.load(book: Book, page: u64) -> Graph needs { std.sys.Fs } fails { Problem } {
-    let graph = parse(book.read(page)?)?
+    let graph = book.read(page)?
     layout(mut graph)?
     graph
 }

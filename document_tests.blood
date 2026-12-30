@@ -4,15 +4,15 @@ test "catalog reads only the requested page, with comments and Unicode page name
     provide { std.sys.MemFs } {
         std.sys.write_text("test.drawio", r#"<mxfile>
           <!-- <diagram>wrong</diagram> -->
-          <diagram name="Vue &amp; détail"><mxGraphModel/></diagram>
+          <diagram name="Vue &amp; détail"><mxGraphModel><root/></mxGraphModel></diagram>
           <diagram name="broken">bad::base64</diagram>
-          <diagram><![CDATA[<mxGraphModel/>]]></diagram>
+          <diagram><![CDATA[<mxGraphModel><root/></mxGraphModel>]]></diagram>
         </mxfile>"#)?
         let book = catalog("test.drawio")?
         assert book.pages.len() == 3
         assert book.pages[0].name == "Vue & détail"
-        assert std.bytes.eq(book.read(0)?, "<mxGraphModel/>")
-        assert std.bytes.eq(book.read(2)?, "<mxGraphModel/>")
+        assert book.read(0)?.cells.is_empty()
+        assert book.read(2)?.cells.is_empty()
         assert (try book.read(1)).is_err()
         std.sys.write_text("test.drawio", "<mxGraphModel/>")?
         assert (try book.read(0)) is .Err(.Changed)
@@ -32,10 +32,10 @@ test "a page tag can cross a catalog chunk boundary" {
         let contents = std.bytes.Bytes.with_capacity(CHUNK + 200)
         contents.push_str("<mxfile>")
         contents.resize(CHUNK - 4, ' ')
-        contents.push_str("<diagram><mxGraphModel/></diagram></mxfile>")
+        contents.push_str("<diagram><mxGraphModel><root/></mxGraphModel></diagram></mxfile>")
         std.sys.Fs.write("boundary.drawio", contents.into_vec())?
         let book = catalog("boundary.drawio")?
-        assert std.bytes.eq(book.read(0)?, "<mxGraphModel/>")
+        assert book.read(0)?.cells.is_empty()
     }
 }
 
@@ -45,5 +45,21 @@ test "truncated pages and declarations fail closed" {
             std.sys.write_text("broken.drawio", s)?
             assert (try catalog("broken.drawio")).is_err()
         }
+    }
+}
+
+test "the page reader preserves a UTF-8 attribute split across file reads" {
+    provide { std.sys.MemFs } {
+        let buf = std.bytes.Bytes.with_capacity(XML_CHUNK + 512)
+        let prefix = "<mxfile><diagram>"
+        let cell = "<mxCell id=\"v\" vertex=\"1\" value=\""
+        buf.push_str(prefix)
+        buf.push_str("<mxGraphModel><root>")
+        buf.resize(prefix.len() + XML_CHUNK - cell.len() - 1, ' ')
+        buf.push_str(cell)
+        buf.push_str("école &amp; 東京\"/></root></mxGraphModel></diagram></mxfile>")
+        std.sys.Fs.write("split.drawio", buf.into_vec())?
+        let graph = catalog("split.drawio")?.load(0)?
+        assert graph.cells.len() == 1 && graph.cells[0].label == "école & 東京"
     }
 }
