@@ -82,9 +82,19 @@ fn Builder.ref_id(mut m: Builder, id: str) -> u64 {
     m.ids.ensure_str(id, NONE)
 }
 
-fn Builder.style(mut m: Builder, move value: str) -> u64 {
+fn Builder.style(mut m: Builder, raw: [u8]) -> u64 {
+    // Probe the scanner buffer directly for ordinary styles. Escaped keys
+    // must be decoded first or they can alias a different literal style.
+    let literal = raw.len() <= 2048 && raw.find_byte(0, raw.len(), '&') == raw.len()
+    if literal {
+        if m.styles.lookup_bytes(raw) is .Some(i) { return i }
+    }
+    // Don't duplicate a large embedded image to discard it during styling.
+    let value = if raw.len() <= 65536 { xml.decode(raw) }
+        else if raw.find(0, raw.len(), "image=") != raw.len() { "shape=image;image=omitted;" }
+        else { "shape=unsupported;" }
     let cacheable = value.len() <= 2048
-    if cacheable {
+    if cacheable && !literal {
         if m.styles.lookup(value) is .Some(i) { return i }
     }
     let i = m.g.paints.len()
@@ -102,21 +112,17 @@ fn Builder.begin(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
     if m.in_cell { fail .Format }
     if m.g.cells.len() >= 1000000 { fail .Limit }
     m.in_cell = true
-    let cell = Cell { id: std.mem.take(mut m.wrapper.id), label: std.mem.take(mut m.wrapper.label) }
+    let cell = Cell { id: std.mem.take(mut m.wrapper.id), label: std.mem.take(mut m.wrapper.label), style: NONE }
     if !m.wrapper.fields.is_empty() {
         m.properties.insert(m.g.cells.len(), std.mem.replace(mut m.wrapper.fields, Map.new<str, str>()))
     }
-    let style = ""
     let attrs = t.attrs(b)
     while attrs.next(b) is .Some(a) {
         if a.named(b, "id") && cell.id.is_empty() { cell.id = a.value(b) }
         else if a.named(b, "value") && cell.label.is_empty() { cell.label = a.value(b) }
         else if a.named(b, "style") {
-            let raw = a.raw_value(b)
-            // Don't duplicate a large embedded image to discard it during styling.
-            style = if raw.len() <= 65536 { a.value(b) }
-                else if raw.find(0, raw.len(), "image=") != raw.len() { "shape=image;image=omitted;" }
-                else { "shape=unsupported;" }
+            if cell.style != NONE { fail .Format }
+            cell.style = m.style(a.raw_value(b))
         }
         else if a.named(b, "parent") { cell.parent = m.ref_id(a.value(b)) }
         else if a.named(b, "source") { cell.source = m.ref_id(a.value(b)) }
@@ -132,7 +138,7 @@ fn Builder.begin(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
         if slots[slot] != NONE { fail .Format }
         slots[slot] = m.g.cells.len()
     }
-    cell.style = m.style(move style)
+    if cell.style == NONE { cell.style = m.style("") }
     let paint = m.g.paints[cell.style]
     cell.partial = paint.partial || cell.collapsed ||
         (cell.kind is .Vertex && paint.dashed && !(paint.shape is .Line))
