@@ -147,7 +147,7 @@ fn layout(mut g: Graph) fails { Problem } {
         if g.cells[i].kind is .Layer { continue }
         if g.cells[i].partial { g.partial += 1 }
         if g.cells[i].hidden { continue }
-        let r = g.cells[i].rect
+        let r = coverage(g.cells[i], g.paints[g.cells[i].style])
         g.bounds = if g.blocks + g.edges == 0 { r } else { union(g.bounds, r) }
         if g.cells[i].kind is .Edge { g.edges += 1 } else { g.blocks += 1 }
     }

@@ -1,0 +1,164 @@
+namespace drawblood
+
+@derive(Copy)
+struct Camera { x: f32 = 0.0, y: f32 = 0.0, zoom: f32 = 1.0 }
+
+fn fit(r: ui.Rect, size: ui.Size) -> Camera {
+    let c = center(r)
+    let zx = (size.w - 88.0) / std.num.max(1.0, r.w)
+    let zy = (size.h - 88.0) / std.num.max(1.0, r.h)
+    Camera { x: c.x, y: c.y, zoom: std.num.clamp(std.num.min(zx, zy), 0.000001, 1.35) }
+}
+
+fn initial(g: Graph, size: ui.Size) -> Camera {
+    let camera = fit(g.bounds, size)
+    if camera.zoom >= 0.35 { return camera }
+    for c in g.cells {
+        if c.kind is .Vertex && !c.hidden && !(g.paints[c.style].shape is .Group | .Lane) {
+            return Camera { x: c.rect.x + size.w * 0.5 - 56.0, y: c.rect.y + size.h * 0.5 - 56.0 }
+        }
+    }
+    camera
+}
+
+fn Camera.view(c: Camera, size: ui.Size) -> ui.Rect {
+    let w = size.w / c.zoom
+    let h = size.h / c.zoom
+    ui.Rect.new(c.x - w * 0.5, c.y - h * 0.5, w, h)
+}
+
+fn Camera.pan(mut c: Camera, dx: f32, dy: f32) {
+    c.x += dx / c.zoom
+    c.y += dy / c.zoom
+}
+
+// The pointer's world position stays fixed when magnifying about a screen offset.
+fn Camera.magnify(mut c: Camera, factor: f32, dx: f32, dy: f32) {
+    let z = std.num.clamp(c.zoom * factor, 0.000001, 12.0)
+    c.x += dx * (1.0 / c.zoom - 1.0 / z)
+    c.y += dy * (1.0 / c.zoom - 1.0 / z)
+    c.zoom = z
+}
+
+fn intersects(a: ui.Rect, b: ui.Rect) -> bool {
+    a.right() >= b.x && b.right() >= a.x && a.bottom() >= b.y && b.bottom() >= a.y
+}
+
+fn coverage(c: Cell, paint: Paint) -> ui.Rect {
+    let r = c.rect
+    if c.label.is_empty() { return r }
+    if c.kind is .Edge || r.w == 0.0 || r.h == 0.0 {
+        let w = std.num.clamp(c.label.len().to_f32() * paint.size * 0.58, 24.0, 360.0)
+        let h = paint.size * 1.5
+        let cx = if c.kind is .Edge { c.offset.x } else { center(r).x + c.offset.x }
+        let cy = if c.kind is .Edge { c.offset.y } else { center(r).y + c.offset.y }
+        return union(r, ui.Rect.new(cx - w * 0.5, cy - h * 0.5, w, h))
+    }
+    if c.offset.x != 0.0 || c.offset.y != 0.0 { return union(r, r.offset(c.offset.x, c.offset.y)) }
+    r
+}
+
+struct Tile {
+    ids: Vec<u32> = []
+    area: ui.Rect = ui.Rect.zero()
+    blocks: u64 = 0
+    style: u64 = 0
+}
+
+struct Grid {
+    bounds: ui.Rect = ui.Rect.zero()
+    width: f32 = 1.0
+    height: f32 = 1.0
+    cols: u64 = 0
+    rows: u64 = 0
+    tiles: Vec<Tile> = []
+    spanning: Vec<u32> = []
+}
+
+@derive(Copy)
+struct Span { x: u64, y: u64, right: u64, bottom: u64 }
+
+fn Grid.col(grid: Grid, x: f32) -> u64 {
+    std.num.clamp((x - grid.bounds.x) / grid.width, 0.0, (grid.cols - 1).to_f32()).to_u64()
+}
+
+fn Grid.row(grid: Grid, y: f32) -> u64 {
+    std.num.clamp((y - grid.bounds.y) / grid.height, 0.0, (grid.rows - 1).to_f32()).to_u64()
+}
+
+fn Grid.span(grid: Grid, r: ui.Rect) -> Span {
+    Span { x: grid.col(r.x), y: grid.row(r.y), right: grid.col(r.right()), bottom: grid.row(r.bottom()) }
+}
+
+fn Tile.add(mut tile: Tile, id: u32, c: Cell) {
+    tile.ids.push(id)
+    if c.kind is .Vertex {
+        tile.area = if tile.blocks == 0 { c.rect } else { union(tile.area, c.rect) }
+        tile.blocks += 1
+        tile.style = c.style
+    }
+}
+
+fn index_graph(g: Graph) -> Grid {
+    let cols = std.num.clamp(std.f32.ceil(g.bounds.w / 360.0), 1.0, 128.0).to_u64()
+    let rows = std.num.clamp(std.f32.ceil(g.bounds.h / 240.0), 1.0, 96.0).to_u64()
+    let grid = Grid {
+        bounds: g.bounds, cols, rows, tiles: Vec.filled<Tile>(cols * rows, Tile {})
+        width: std.num.max(g.bounds.w / cols.to_f32(), 1.0)
+        height: std.num.max(g.bounds.h / rows.to_f32(), 1.0)
+    }
+    for i in 0u64..g.cells.len() {
+        let c = g.cells[i]
+        if c.hidden || c.kind is .Layer { continue }
+        let area = grid.span(coverage(c, g.paints[c.style]))
+        // Long connectors and containers get one entry instead of one per crossed tile.
+        if (area.right - area.x + 1) * (area.bottom - area.y + 1) > 8 {
+            grid.spanning.push(i.to_u32())
+        } else {
+            for y in area.y..=area.bottom {
+                for x in area.x..=area.right { grid.tiles[y * cols + x].add(i.to_u32(), c) }
+            }
+        }
+    }
+    grid
+}
+
+fn Grid.visible(grid: Grid, g: Graph, view: ui.Rect) -> Vec<u32> {
+    let ids = Vec.new<u32>()
+    if grid.cols == 0 || !intersects(grid.bounds, view) { return ids }
+    let area = grid.span(view)
+    for id in grid.spanning {
+        let c = g.cells[id.to_u64()]
+        if intersects(coverage(c, g.paints[c.style]), view) { ids.push(id) }
+    }
+    for y in area.y..=area.bottom {
+        for x in area.x..=area.right {
+            for id in grid.tiles[y * grid.cols + x].ids {
+                let c = g.cells[id.to_u64()]
+                let box = coverage(c, g.paints[c.style])
+                if !intersects(box, view) { continue }
+                // Emit once at the top-left tile shared by the cell and viewport.
+                if x > area.x && x > grid.col(box.x) { continue }
+                if y > area.y && y > grid.row(box.y) { continue }
+                ids.push(id)
+            }
+        }
+    }
+    ids.sort()
+    ids
+}
+
+fn search(g: Graph, query: str) -> Vec<u32> {
+    let hits = Vec.new<u32>()
+    let needle = std.text.lower(query.trim())
+    if needle.is_empty() { return hits }
+    let ascii = std.text.is_ascii(needle)
+    for i in 0u64..g.cells.len() {
+        let c = g.cells[i]
+        if c.hidden || c.kind is .Layer || c.label.is_empty() { continue }
+        let found = if ascii { (try std.text.find_fold_from(c.label, needle, 0)).is_ok() }
+            else { std.text.lower(c.label).contains(needle) }
+        if found { hits.push(i.to_u32()) }
+    }
+    hits
+}

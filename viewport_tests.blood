@@ -1,0 +1,41 @@
+namespace drawblood
+
+test "tile queries agree with a linear scan across borders, long edges and hidden nodes" {
+    let g = Graph { paints: [Paint {}], bounds: ui.Rect.new(-570.0, -841.0, 7200.0, 6010.0) }
+    for i in 0u64..1000u64 {
+        let r = ui.Rect.new((i * 193 % 7000).to_f32() - 570.0, (i * 103 % 5900).to_f32() - 841.0, 196.0, 106.0)
+        g.cells.push(Cell { rect: r, kind: .Vertex, hidden: i % 23 == 0 })
+    }
+    g.cells.push(Cell { rect: g.bounds, kind: .Edge })
+    let index = index_graph(g)
+    assert index.spanning.len() == 1
+    for i in 0u64..80u64 {
+        let view = ui.Rect.new(-1000.0 + 100.0 * i.to_f32(), -2000.0 + 95.0 * i.to_f32(), 1095.0, 760.0)
+        let actual = index.visible(g, view)
+        let expected = Vec.new<u32>()
+        for j in 0u64..g.cells.len() {
+            if !g.cells[j].hidden && intersects(g.cells[j].rect, view) { expected.push(j.to_u32()) }
+        }
+        assert actual == expected
+    }
+}
+
+test "cursor-anchored zoom and pan preserve world positions" {
+    let c = Camera { x: 104.0, y: -70.0 }
+    let size = ui.Size { w: 800.0, h: 500.0 }
+    let before = c.view(size)
+    c.magnify(4.0, -100.0, 40.0)
+    let after = c.view(size)
+    assert before.x + 300.0 == after.x + 300.0 / c.zoom
+    assert before.y + 290.0 == after.y + 290.0 / c.zoom
+    c.pan(40.0, 12.0)
+    assert c.view(size).x == after.x + 10.0 && c.view(size).y == after.y + 3.0
+}
+
+test "search skips hidden cells and layers and handles accented text" {
+    let g = Graph { cells: [Cell { label: "Réseau" }, Cell { label: "Réseau", kind: .Vertex },
+        Cell { label: "RÉSEAU", kind: .Edge }, Cell { label: "Réseau", kind: .Vertex, hidden: true }] }
+    let hits = search(g, " réseau ")
+    assert hits.len() == 2 && hits[0] == 1 && hits[1] == 2
+    assert search(g, "   ").is_empty()
+}
