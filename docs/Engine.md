@@ -13,6 +13,13 @@ The scanner can retain an unfinished XML token. The style lookup holds up to
 than 64 KiB gets a placeholder so the reader can skip copying large embedded
 images.
 
+For labels with `placeholders="1"`, the reader looks up fields on the object
+and then its parents. This happens after references resolve, so a group can
+appear after its children in the XML. The parser budgets 16 MiB for field
+data including a per-field allowance, limits a value to 64 KiB and bounds
+the expanded labels to 256 MiB per page. Missing or dynamic fields stay
+visible with a warning. Field lookups are dropped before drawing.
+
 A spatial index of up to 128 × 96 tiles selects visible cells. A connector
 that crosses many tiles gets one entry. Line segments are clipped to the
 canvas before drawing. Dense views show a block overview and omit individual
@@ -28,6 +35,34 @@ up to 10,000 pages. Total process memory also depends on the model and renderer.
 The viewer, document reader, model, search and painting are in Blood. Small
 [macOS bridges](../mac) provide the file picker, Finder events, menu commands,
 pinch gestures and the system DEFLATE decoder.
+
+## What the index saves
+
+The [100k grid](../bench/README.md#input-and-model-checks) has 199,999
+drawable cells. In the initial 1180 × 760 pt window, the spatial query
+returns **40 blocks and 44 connectors** for the main canvas. This includes
+padding for strokes and arrowheads. The navigator uses a separate thumbnail.
+The whole active graph is still available for search.
+
+We compared the [tile query](../src/viewport.blood) with a linear scan
+written in the same language, on the same in-memory page. Both return
+exactly the same ordered cell IDs. At 500 positions across the grid at 100%
+zoom, the median query took **5.96 µs with the index and 476.60 µs with the
+scan**. The timings cover just the selection step. They exclude loading,
+building the index and drawing the result.
+
+To repeat the [experiment](../bench/visibility.blood) after generating
+`build/grid.drawio`, run
+
+```sh
+blood build --frozen --release drawblood.visibility.main -o build/visibility
+build/visibility build/grid.drawio > build/visibility.tsv
+python3 bench/report.py build/visibility.tsv
+```
+
+[Raw timings](../bench/results/visibility.tsv) are in nanoseconds. Position
+zero is the opening view, excluded from the percentiles. The other positions
+form a 25 × 20 grid. The order of the two lookups alternates at each position.
 
 ## Source map
 

@@ -37,3 +37,8 @@ jobs:
           python3 bench/generate.py build/grid.drawio
           python3 bench/generate.py build/grid-z.drawio --compressed
           python3 bench/verify.py build/grid.drawio build/grid-z.drawio examples/Dispatch.drawio
+      - name: Compare tile queries with a full scan across the 100k page
+        run: |
+          blood build --frozen --release drawblood.visibility.main -o build/visibility
+          build/visibility build/grid.drawio > build/visibility.tsv
+          python3 bench/report.py build/visibility.tsv

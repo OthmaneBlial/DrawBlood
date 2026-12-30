@@ -41,6 +41,17 @@ def parser(path):
         print(" | ".join([name, build, str(len(runs)), *values]))
 
 
+def visibility(path):
+    with path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    assert [int(r["position"]) for r in rows] == list(range(501))
+    print(f"Opening view: {rows[0]['blocks']} blocks, {rows[0]['wires']} wires")
+    for key in ("indexed_ns", "scan_ns"):
+        samples = sorted(int(r[key]) / 1000 for r in rows[1:])
+        assert samples[0] > 0
+        print(f"{key}: median {median(samples):.2f} µs, p95 {samples[474]:.2f} µs")
+
+
 def sweep(path):
     frames = [line.split() for line in path.read_text().splitlines()]
     assert [int(f[0]) for f in frames] == list(range(480))
@@ -63,6 +74,8 @@ if __name__ == "__main__":
         print(path)
         if path.name == "parser.tsv":
             parser(path)
+        elif path.name == "visibility.tsv":
+            visibility(path)
         elif path.suffix == ".tsv":
             stats = sweep(path)
             zoom([stats])

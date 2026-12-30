@@ -1,0 +1,56 @@
+/// Compare two ways of collecting the same ordered list of cells, without painting.
+namespace drawblood.visibility
+
+fn scan(g: drawblood.Graph, view: ui.Rect) -> Vec<u32> {
+    let ids = Vec.new<u32>()
+    for i in 0u64..g.cells.len() {
+        let c = g.cells[i]
+        if !c.hidden && !(c.kind is .Layer) && drawblood.intersects(c.area, view) {
+            ids.push(i.to_u32())
+        }
+    }
+    ids
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, drawblood.Deflate } {
+        let args = std.os.args()
+        if args.len() != 1 { return 2 }
+        let s = drawblood.Viewer {}
+        s.open(args[0])
+        s.load()
+        let g = s.graph
+        if !s.error.is_empty() || g.blocks != 100000 || g.edges != 99999 || s.camera.zoom != 1.0 { return 3 }
+        let r = g.bounds
+        std.sys.Stdio.write_out("position\tblocks\twires\tindexed_ns\tscan_ns\n")?
+        // The actual opening view, then a 25 by 20 lattice at the same scale.
+        for i in 0u64..501u64 {
+            let camera = s.camera
+            if i > 0 {
+                camera.x = r.x + s.size.w * 0.5 + (r.w - s.size.w) * ((i - 1) % 25).to_f32() / 24.0
+                camera.y = r.y + s.size.h * 0.5 + (r.h - s.size.h) * ((i - 1) / 25).to_f32() / 19.0
+            }
+            let view = camera.view(s.size).inset(-std.num.max(s.grid.pad, 6.0 / camera.zoom))
+            let indexed = Vec.new<u32>()
+            let linear = Vec.new<u32>()
+            let query: u64 = 0
+            let full: u64 = 0
+            for pass in 0u64..2u64 {
+                if pass == i % 2 {
+                    let start = std.perf.now_ns()
+                    indexed = s.grid.visible(g, view)
+                    query = std.perf.now_ns() - start
+                } else {
+                    let start = std.perf.now_ns()
+                    linear = scan(g, view)
+                    full = std.perf.now_ns() - start
+                }
+            }
+            if indexed != linear || indexed.is_empty() { return 4 }
+            let blocks: u64 = 0
+            for id in indexed { if g.cells[id.to_u64()].kind is .Vertex { blocks += 1 } }
+            std.sys.Stdio.write_out("$i\t$blocks\t${indexed.len() - blocks}\t$query\t$full\n")?
+        }
+        0
+    }
+}
