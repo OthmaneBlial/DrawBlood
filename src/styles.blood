@@ -149,7 +149,13 @@ fn paint_style(s: str) -> Paint {
     if p.image || p.custom_font || p.shape is .Unknown | .Lane | .Table ||
         (p.upright && !(p.shape is .Line)) { p.partial = true }
     // A solid bounding box for an unsupported stencil can obscure its entire interior.
-    if p.shape is .Unknown { fill *= 0.15 }
+    if p.shape is .Unknown {
+        fill *= 0.15
+        // Light lettering meant for an opaque stencil disappears on the pale fallback.
+        if p.ink.a > 0.0 && 0.2126 * p.ink.r + 0.7152 * p.ink.g + 0.0722 * p.ink.b > 0.18 {
+            p.ink = Paint {}.ink
+        }
+    }
     p.fill = p.fill.scale_alpha(fill * opacity)
     p.line = p.line.scale_alpha(stroke * opacity)
     p.overview = if p.fill.a == 0.0 { p.line } else { p.fill.mix_srgb(p.line, 0.36) }

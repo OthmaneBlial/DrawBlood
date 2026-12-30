@@ -184,8 +184,10 @@ test "notes distinguish missing images, fonts and endpoints from intentionally h
 test "alpha applies after style colors and stencil placeholders leave underlying shapes visible" {
     let p = paint_style("opacity=50;strokeOpacity=80;fillOpacity=40;fillColor=black;")
     assert p.fill.a == 0.2 && p.line.a == 0.4 && !p.partial
-    let placeholder = paint_style("shape=customStencil;fillColor=black;")
-    assert placeholder.partial && placeholder.fill.a < 0.2
+    let placeholder = paint_style("shape=customStencil;fillColor=black;fontColor=#ffffff;")
+    assert placeholder.partial && placeholder.fill.a < 0.2 && placeholder.ink.r < 0.1
+    assert paint_style("fillColor=black;fontColor=white;").ink.r == 1.0
+    assert paint_style("shape=customStencil;fontColor=none;").ink.a == 0.0
 }
 
 test "large embedded images keep a translucent placeholder and an explicit note" {
