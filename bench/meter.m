@@ -9,6 +9,8 @@ static double msPerTick;
 static double now(void) { return mach_absolute_time() * msPerTick; }
 static double start, first, probe, response, burst, lastSample;
 static int sent, samples, processes, maxInterval;
+static int frontSteps, maxSendLag;
+static BOOL probeFront;
 static uint64_t peakRSS, peakFootprint;
 static NSTask *task;
 static SCStream *stream;
@@ -36,6 +38,10 @@ static void sample(pid_t pid, struct Memory *result) {
     for (int i = 0; i < count && i < 128; i++) sample(children[i], result);
 }
 
+static BOOL frontmost(void) {
+    return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == task.processIdentifier;
+}
+
 static void zoom(BOOL in) {
     for (int down = 1; down >= 0; down--) {
         CGEventRef key = CGEventCreateKeyboardEvent(NULL, in ? 69 : 78, down);
@@ -59,6 +65,7 @@ static void finish(NSString *status) {
         @"response_ms": @(lround(response)), @"probe_ms": @(lround(probe)),
         @"peak_rss": @(peakRSS), @"peak_footprint": @(peakFootprint), @"processes": @(processes),
         @"samples": @(samples), @"max_sample_gap_ms": @(maxInterval),
+        @"probe_front": @(probeFront), @"front_steps": @(frontSteps), @"max_send_lag_ms": @(maxSendLag),
         @"burst_ms": @(steps * interval), @"sent": @(sent), @"changes_ms": changes,
         @"elapsed_ms": @(lround(now() - start))
     };
@@ -109,11 +116,13 @@ static void tick(void) {
             CFRelease(app);
         });
     }
-    if (first && !probe) { probe = now() - start; zoom(YES); }
+    if (first && !probe) { probeFront = frontmost(); probe = now() - start; zoom(YES); }
     if (probe && !response && t - probe > (extended ? 60000 : 15000)) { finish(@"zoom_timeout"); return; }
     if (!response || t < response + 650) return;
     if (!burst) burst = t;
     if (sent < steps && t >= burst + sent * interval) {
+        if (frontmost()) frontSteps++;
+        maxSendLag = MAX(maxSendLag, (int)lround(t - (burst + sent * interval)));
         zoom(sent % 10 < 5);
         sent++;
     }

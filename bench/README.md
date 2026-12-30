@@ -57,6 +57,7 @@ input delivery and display synchronization. It cannot measure display FPS.
 
 ```sh
 build/render build/grid.drawio --sweep > build/sweep.tsv
+python3 bench/report.py build/sweep.tsv
 ```
 
 For comparison with the first app build, put the same measurement loop in
@@ -70,6 +71,7 @@ sed -e 's/, drawblood.Deflate//' -e '/s.preview_page(mut sh)/d' bench/render.blo
 here="$PWD"
 (cd "$older" && blood pkg fetch && blood build --frozen --release drawblood.render.main -o "$here/build/render-baseline")
 build/render-baseline build/grid.drawio --sweep > build/baseline.tsv
+python3 bench/report.py build/baseline.tsv
 ```
 
 ## Window measurements
@@ -113,6 +115,12 @@ Reject a pair containing a splash, a modal or a false response. The runner
 checks that the files keep the same SHA-256 throughout. There are three
 fresh processes per app and file, rotating the order. The OS file cache
 is left warm. No project application has a special benchmark rendering mode.
+Keep the benchmark window in front. The meter records whether the app was
+active during the initial probe, how many of the 60 commands were sent in
+the foreground and the worst dispatch delay. If a command goes to a
+background app, the runner records `focus_lost` and stops the series.
+Run `python3 bench/report.py build/trials-*/results.jsonl` for per-directory
+medians. Keep the original data when reporting a repeat or interruption.
 
 - **First diagram** starts just before process launch and ends at the first
   observed ScreenCaptureKit frame with the filename in the window title, a

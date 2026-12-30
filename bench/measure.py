@@ -43,6 +43,8 @@ def trial(app, source, output, extended):
         assert result["window"]["width"] == 1180 and result["window"]["height"] == 760
         assert result["changes_ms"] == sorted(result["changes_ms"])
         assert all(Path(f"{output}-{i}.png").is_file() for i in (0, 1))
+        if result["front_steps"] < result["sent"]:
+            result["status"] = "focus_lost"
     return result
 
 
@@ -76,6 +78,8 @@ if __name__ == "__main__":
                           f"{data['peak_rss']/2**20:.1f} MiB {len(data['changes_ms'])} changes", flush=True)
                     if data["status"] in ("memory_limit", "open_timeout", "zoom_timeout"):
                         stopped.add(name)
+                    elif data["status"] == "focus_lost":
+                        parser.exit(3, "The benchmark window lost focus. Rerun on a quiet desktop.\n")
                     elif data["status"] != "ok":
                         raise RuntimeError(data)
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
