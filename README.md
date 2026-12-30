@@ -28,3 +28,5 @@ open build/DrawBlood.app
 ```
 
 The compiler is pinned in `package.blood` and package contents in `package.lock`.
+
+[Reproduce the corpus checks and window measurements](bench/README.md).

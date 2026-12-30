@@ -1,0 +1,107 @@
+# Reproduce the checks
+
+Run from the repository root on Apple Silicon with Python 3.10+, Xcode Command
+Line Tools and the pinned Blood toolchain. All generated files go in `build/`.
+
+## Input and model checks
+
+```sh
+./build.sh
+blood build --frozen --release drawblood.inspect.main -o build/inspect
+python3 bench/generate.py build/grid-10k.drawio --count 10000
+python3 bench/generate.py build/grid.drawio
+python3 bench/generate.py build/grid-z.drawio --compressed
+python3 bench/verify.py build/grid.drawio build/grid-z.drawio examples/Dispatch.drawio
+python3 bench/corpus.py
+```
+
+The large grid has 400 columns and 250 rows. It connects consecutive nodes
+along a single serpentine path. Each block has a distinct label. The plain
+file is 34,184,279 bytes, SHA-256
+`28d9f46b32bd4b636521ae0a826479c4034616546f9361edd4d30ccdb1ab089b`.
+Compressed byte counts can vary with zlib.
+
+The verifier uses Python's XML reader and raw DEFLATE decoder independently
+of Blood. It compares IDs, label text, absolute block rectangles (including
+parent offsets) and the two terminal IDs of every connection. It also checks
+for missing or extra records. This tests the model. Pixel fidelity and the
+paths chosen by automatic routers need separate visual inspection.
+
+The corpus script fetches 158 real files from a
+[pinned draw.io examples revision](https://github.com/jgraph/drawio-diagrams/tree/844e04e13de45dec8e5c57b503b66ef859517bca),
+reads all 344 pages into `build/all.tsv` and runs the detailed comparison on
+nine files in the reference reader's supported subset. It does not redistribute
+their contents. For a single offscreen rendering, use the same Metal scene as
+the app (zero-based page number, width and height in points).
+
+```sh
+blood build --frozen --release drawblood.render.main -o build/render
+build/render build/real/blog/automated-layouts.drawio "$PWD/build/layout.png" 0 1180 760
+```
+
+## Window measurements
+
+Close the test applications first. The meter opens real windows and briefly
+activates them. Use a light desktop appearance, a display large enough for an
+1180 × 760 pt window and a quiet Mac. macOS must allow Screen Recording and
+Accessibility for the terminal running the meter. DrawBlood itself needs neither.
+For DrawBlood alone, run the following after generating the inputs.
+
+```sh
+python3 bench/measure.py --apps drawblood --files real medium large compressed
+```
+
+For the comparison, use the arm64 builds of
+[draw.io Desktop 33.0.9](https://github.com/jgraph/drawio-desktop/releases/tag/v33.0.9)
+and [DiaCraft 0.3.0](https://github.com/intergrado/diacraft/releases/tag/v0.3.0).
+The commands below use the GitHub CLI. Check the publishers' installation
+instructions and launch each app once before recording. The runner uses a
+separate draw.io profile. DiaCraft may record these fixtures in its recent files.
+
+```sh
+mkdir -p build/tools
+(
+  set -e
+  cd build/tools
+  gh release download v33.0.9 -R jgraph/drawio-desktop -p draw.io-arm64-33.0.9.zip
+  gh release download v0.3.0 -R intergrado/diacraft -p diacraft-0.3.0-macos-arm64.zip
+  echo '09e43392c2b9a52577babdb4da5ff8ff73d2ca61a663cbd08894a8ef2a776eda  draw.io-arm64-33.0.9.zip' | shasum -a 256 -c -
+  echo 'b1edb6ae3ca2713c73914790f1239364c9a776b5541fc3a40e9b577268a7ff0f  diacraft-0.3.0-macos-arm64.zip' | shasum -a 256 -c -
+  ditto -x -k draw.io-arm64-33.0.9.zip draw.io-33.0.9
+  ditto -x -k diacraft-0.3.0-macos-arm64.zip .
+)
+python3 bench/measure.py
+```
+
+Each run writes JSON Lines and two PNGs per completed trial in a new
+`build/trials-*` directory. Inspect each pair for a visible diagram and a
+changed scale. The detector is specific to these light, colored fixtures.
+Reject a pair containing a splash, a modal or a false response. The runner
+checks that the files keep the same SHA-256 throughout. There are three
+fresh processes per app and file, rotating the order. The OS file cache
+is left warm. No project application has a special benchmark rendering mode.
+
+- **First diagram** starts just before process launch and ends at the first
+  observed ScreenCaptureKit frame with the filename in the window title, a
+  bright sidebar and at least 60 colored pixels in a common 440 × 258 pt
+  canvas region. Stream attachment can miss earlier frames, so this is an
+  upper bound. The JSON includes attachment time.
+- **Usable** also requires a visible response to a targeted ⌘+ key press.
+  `response_ms` is measured from launch. The reported first change can include
+  the start of an animation. It does not measure when all pages finish loading.
+- **Memory** samples the target process and descendants every 10 ms from
+  launch through 750 ms after the zoom sequence. Each peak is the maximum
+  simultaneous sum. RSS can count shared pages more than once. We also log
+  the macOS physical footprint charge. Brief spikes between samples can be
+  missed. The meter and WindowServer are outside the tree.
+- **Zoom** starts 650 ms after the first response. Send five ⌘+ then five ⌘−
+  at 50 ms intervals, six times. Count distinct canvas updates using the
+  WindowServer display timestamps for three seconds (capture up to 60 Hz).
+  A change needs at least 240 pixels with a summed absolute RGB difference
+  of 36 or more. An animated step can yield several changes. A stalled app
+  can coalesce steps. This measures visible updates during the same input,
+  not GPU throughput. The default opening scale and zoom factors vary by app.
+- A trial stops at 5 GiB sampled tree RSS, 90 seconds without a diagram or
+  15 seconds without a first zoom response. Further trials of that app on that
+  input are skipped. Report these as censored observations. A stopped run
+  provides no completed peak or zoom rate.
