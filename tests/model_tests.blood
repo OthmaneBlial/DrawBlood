@@ -17,6 +17,15 @@ test "late repeating styles still share paint after the lookup table fills" {
     assert first == again && m.styles.len() == 1 && m.g.paints[first].rounded
 }
 
+test "forward references survive ID map growth, including escaped and missing IDs" {
+    let xml = r#"<mxGraphModel><root><mxCell id="edge" edge="1" source="a&amp;b" target="missing"/>"#
+    for i in 0u64..4096u64 { xml.push("<mxCell id=\"$i\"/>") }
+    xml.push(r#"<mxCell id="a&amp;b" vertex="1"/></root></mxGraphModel>"#)
+    let g = parse(xml)?
+    assert g.cells[0].source == 4097 && g.cells[4097].id == "a&b"
+    assert g.cells[0].target == NONE && g.cells[0].partial
+}
+
 test "search resolves enabled labels using local and inherited object data exactly once" {
     let g = parse(r#"<mxGraphModel><root>
         <UserObject id="child" name="Équipe" role="%name%" placeholders="1"

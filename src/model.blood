@@ -47,7 +47,6 @@ struct Wrapper {
 struct Builder {
     g: Graph = Graph {}
     ids: Map<str, u64> = Map.new<str, u64>()
-    slots: Vec<u64> = []
     styles: Map<str, u64> = Map.new<str, u64>()
     wrapper: Wrapper = Wrapper {}
     properties: Map<u64, Map<str, str>> = Map.new<u64, Map<str, str>>()
@@ -79,11 +78,8 @@ fn Builder.object(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
 
 fn Builder.ref_id(mut m: Builder, id: str) -> u64 {
     if id.is_empty() { return NONE }
-    if m.ids.lookup(id) is .Some(i) { return i }
-    let i = m.slots.len()
-    m.slots.push(NONE)
-    m.ids.insert(id.clone(), i)
-    i
+    // Insertion order is stable. A forward reference reserves an empty value.
+    m.ids.ensure_str(id, NONE)
 }
 
 fn Builder.style(mut m: Builder, move value: str) -> u64 {
@@ -132,8 +128,9 @@ fn Builder.begin(mut m: Builder, t: xml.Token, b: [u8]) fails { Problem } {
     }
     if !cell.id.is_empty() {
         let slot = m.ref_id(cell.id)
-        if m.slots[slot] != NONE { fail .Format }
-        m.slots[slot] = m.g.cells.len()
+        let slots = m.ids.values_view_mut()
+        if slots[slot] != NONE { fail .Format }
+        slots[slot] = m.g.cells.len()
     }
     cell.style = m.style(move style)
     let paint = m.g.paints[cell.style]
@@ -246,10 +243,11 @@ fn Builder.expand(mut m: Builder, i: u64, mut budget: u64) fails { Problem } {
 }
 
 fn Builder.finish(move m: Builder) -> Graph fails { Problem } {
+    let slots = m.ids.values_view()
     for c in mut m.g.cells {
-        let parent = lookup(m.slots, c.parent)
-        let source = lookup(m.slots, c.source)
-        let target = lookup(m.slots, c.target)
+        let parent = lookup(slots, c.parent)
+        let source = lookup(slots, c.source)
+        let target = lookup(slots, c.target)
         if (parent == NONE && c.parent != NONE) || (source == NONE && c.source != NONE) ||
             (target == NONE && c.target != NONE) { c.partial = true }
         c.parent = parent
@@ -294,7 +292,6 @@ fn Builder.reserve(mut m: Builder, estimate: u64) {
     m.g.cells.reserve(more)
     m.g.points.reserve(more)
     m.ids.reserve(more)
-    m.slots.reserve(more)
 }
 
 fn Parser.feed(mut p: Parser, data: [u8], last: bool) fails { Problem } {
