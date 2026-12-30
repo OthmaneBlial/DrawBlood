@@ -46,6 +46,28 @@ fn along(pts: [ui.canvas.Pt], x: f32, y: f32) -> ui.canvas.Pt {
     pts[pts.len() - 1]
 }
 
+// Respect fixed ports when choosing the first and last direction of a path.
+// shortcut: obstacle avoidance still requires the editor's automatic router.
+fn elbows(mut points: Vec<ui.canvas.Pt>, p: Paint, a: ui.canvas.Pt, b: ui.canvas.Pt) {
+    let start_h = p.exit_x == 0.0 || p.exit_x == 1.0
+    let end_h = p.entry_x == 0.0 || p.entry_x == 1.0
+    let start_v = p.exit_y == 0.0 || p.exit_y == 1.0
+    let end_v = p.entry_y == 0.0 || p.entry_y == 1.0
+    if start_h && end_v {
+        points.push(ui.canvas.Pt.new(b.x, a.y))
+    } else if start_v && end_h {
+        points.push(ui.canvas.Pt.new(a.x, b.y))
+    } else if start_h || end_h || (!start_v && !end_v && (a.x - b.x).abs() > (a.y - b.y).abs()) {
+        let x = a.mid(b).x
+        points.push(ui.canvas.Pt.new(x, a.y))
+        points.push(ui.canvas.Pt.new(x, b.y))
+    } else {
+        let y = a.mid(b).y
+        points.push(ui.canvas.Pt.new(a.x, y))
+        points.push(ui.canvas.Pt.new(b.x, y))
+    }
+}
+
 fn Graph.route(mut g: Graph, i: u64, raw: [ui.canvas.Pt], parent: ui.Rect) {
     let p = g.paints[g.cells[i].style]
     let source = g.cells[i].source
@@ -59,6 +81,10 @@ fn Graph.route(mut g: Graph, i: u64, raw: [ui.canvas.Pt], parent: ui.Rect) {
         g.cells[i].partial = true
         return
     }
+    let fixed_start = source != NONE && p.exit_x >= 0.0 && p.exit_y >= 0.0
+    let fixed_end = target != NONE && p.entry_x >= 0.0 && p.entry_y >= 0.0
+    if fixed_start { a = anchor(g, source, a, p.exit_x, p.exit_y) }
+    if fixed_end { b = anchor(g, target, b, p.entry_x, p.entry_y) }
     let first = g.points.len()
     g.points.push(a)
     for j in from + 1..to { g.points.push(raw[j].translate(parent.x, parent.y)) }
@@ -70,22 +96,15 @@ fn Graph.route(mut g: Graph, i: u64, raw: [ui.canvas.Pt], parent: ui.Rect) {
             g.points.push(ui.canvas.Pt.new(a.x, r.y - 24.0))
             g.cells[i].partial = true
         } else if p.orthogonal && (a.x - b.x).abs() > 0.01 && (a.y - b.y).abs() > 0.01 {
-            let mid = a.mid(b)
-            if (a.x - b.x).abs() > (a.y - b.y).abs() {
-                g.points.push(ui.canvas.Pt.new(mid.x, a.y))
-                g.points.push(ui.canvas.Pt.new(mid.x, b.y))
-            } else {
-                g.points.push(ui.canvas.Pt.new(a.x, mid.y))
-                g.points.push(ui.canvas.Pt.new(b.x, mid.y))
-            }
+            elbows(mut g.points, p, a, b)
             g.cells[i].partial = true
         }
     }
     let last = g.points.len()
     if p.rounded && last > first + 1 { g.cells[i].partial = true }
     g.points.push(b)
-    if source != NONE { g.points[first] = anchor(g, source, g.points[first + 1], p.exit_x, p.exit_y) }
-    if target != NONE { g.points[last] = anchor(g, target, g.points[last - 1], p.entry_x, p.entry_y) }
+    if source != NONE && !fixed_start { g.points[first] = anchor(g, source, g.points[first + 1], p.exit_x, p.exit_y) }
+    if target != NONE && !fixed_end { g.points[last] = anchor(g, target, g.points[last - 1], p.entry_x, p.entry_y) }
     let path = g.points[first..last + 1]
     let bounds = ui.Rect.new(path[0].x, path[0].y, 0.0, 0.0)
     for pt in path { bounds = union(bounds, ui.Rect.new(pt.x, pt.y, 0.0, 0.0)) }
@@ -118,7 +137,6 @@ fn resolve(mut g: Graph, raw: [ui.canvas.Pt], mut states: Vec<u8>, i: u64, depth
         if (src != NONE && g.cells[src].hidden) || (dst != NONE && g.cells[dst].hidden) {
             g.cells[i].hidden = true
         }
-        if !g.cells[i].hidden { g.route(i, raw, parent) }
     } else {
         if g.cells[i].relative && par != NONE {
             let pos = if g.cells[par].kind is .Edge && !g.cells[par].hidden {
@@ -136,6 +154,10 @@ fn resolve(mut g: Graph, raw: [ui.canvas.Pt], mut states: Vec<u8>, i: u64, depth
             r.x.abs() > 100000000.0 || r.y.abs() > 100000000.0 { fail .Geometry }
         g.cells[i].rect = r
     }
+    // Suppressed layers are intentional. A visible wire with a broken endpoint
+    // gets its own warning in route even when there is no line to draw.
+    if g.cells[i].hidden { g.cells[i].partial = false }
+    else if g.cells[i].kind is .Edge { g.route(i, raw, parent) }
     states[i] = 2
 }
 
@@ -163,7 +185,8 @@ fn layout(mut g: Graph) fails { Problem } {
         for i in spans.keys_view() {
             if spans.lookup(i) is .Some(bounds) {
                 let r = bounds.inset(-16.0)
-                g.cells[i].area = ui.Rect.new(r.x, r.y - 26.0, r.w, r.h + 26.0)
+                let header = g.paints[g.cells[i].style].header
+                g.cells[i].area = ui.Rect.new(r.x, r.y - header, r.w, r.h + header)
             }
         }
     }

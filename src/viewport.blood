@@ -47,6 +47,7 @@ fn intersects(a: ui.Rect, b: ui.Rect) -> bool {
 // Use the same world-space label frame for culling and drawing. The original
 // rectangle is still used for children, connector anchors and model exports.
 fn label_frame(c: Cell, p: Paint) -> ui.Rect {
+    if p.shape is .Lane { return c.area.with_h(std.num.min(c.area.h, p.header)) }
     let r = c.rect
     if c.kind is .Vertex && r.w > 0.0 && r.h > 0.0 && p.label_x is .Center && p.label_y is .Middle {
         return r.offset(c.offset.x, c.offset.y)
@@ -73,6 +74,7 @@ struct Tile {
 
 struct Grid {
     bounds: ui.Rect = ui.Rect.zero()
+    pad: f32 = 0.0
     width: f32 = 1.0
     height: f32 = 1.0
     cols: u64 = 0
@@ -113,6 +115,8 @@ fn index_graph(g: Graph) -> Grid {
         width: std.num.max(g.bounds.w / cols.to_f32(), 1.0)
         height: std.num.max(g.bounds.h / rows.to_f32(), 1.0)
     }
+    // Include arrowheads which enter the viewport before their center lines.
+    for p in g.paints { grid.pad = std.num.max(grid.pad, 6.0 + p.width * 1.5) }
     for i in 0u64..g.cells.len() {
         let c = g.cells[i]
         if c.hidden || c.kind is .Layer { continue }

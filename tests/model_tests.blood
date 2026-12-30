@@ -6,6 +6,17 @@ fn parse(data: [u8]) -> Graph fails { Problem } {
     p.finish()?
 }
 
+test "late repeating styles still share paint after the lookup table fills" {
+    let m = Builder {}
+    for i in 0u64..4096u64 {
+        let _ = m.style("tag=$i;")
+    }
+    assert m.styles.len() == 4096
+    let first = m.style("rounded=1;")
+    let again = m.style("rounded=1;")
+    assert first == again && m.styles.len() == 1 && m.g.paints[first].rounded
+}
+
 test "out-of-order group members, object labels, detached ends and waypoints" {
     let g = parse(r#"<mxGraphModel><root>
         <mxCell id="0"/><mxCell id="1" parent="0"/>
@@ -38,6 +49,20 @@ test "out-of-order group members, object labels, detached ends and waypoints" {
     assert g.points[3].x == 4.0 && g.points[4].y == 40.0
     assert g.bounds.x == -30.0 && g.bounds.y == -200.0
     assert g.partial == 1
+}
+
+test "fixed ports steer orthogonal elbows without shifting the first or last segment" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="a" vertex="1"><mxGeometry width="100" height="60"/></mxCell>
+        <mxCell id="b" vertex="1"><mxGeometry x="210" y="130" width="100" height="60"/></mxCell>
+        <mxCell id="wire" edge="1" source="a" target="b"
+            style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.25;entryX=0.5;entryY=0;"/>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    assert g.points.len() == 3
+    assert g.points[0].x == 100.0 && g.points[0].y == 15.0
+    assert g.points[1].x == 260.0 && g.points[1].y == 15.0
+    assert g.points[2].x == 260.0 && g.points[2].y == 130.0
 }
 
 test "relative children, hidden layers, unknown stencils and unresolved edges" {
@@ -75,6 +100,18 @@ test "auto-sized lane titles follow their children while XML geometry stays inta
     assert g.bounds.w == 132.0
 }
 
+test "lane startSize applies to inferred frames and is bounded by the stored height" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="lane" vertex="1" value="Queue" style="swimlane;startSize=18;"/>
+        <mxCell id="a" parent="lane" vertex="1"><mxGeometry y="34" width="35" height="10"/></mxCell>
+        <mxCell id="small" vertex="1" style="swimlane;startSize=32;"><mxGeometry width="80" height="20"/></mxCell>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    let title = label_frame(g.cells[0], g.paints[g.cells[0].style])
+    assert title.y == 0.0 && title.h == 18.0
+    assert label_frame(g.cells[2], g.paints[g.cells[2].style]).h == 20.0
+}
+
 test "simplified tables, line directions and unimplemented styles are distinguished" {
     let g = parse(r#"<mxGraphModel><root>
         <mxCell id="a" vertex="1" style="line;direction=south;dashed=1;"/>
@@ -91,7 +128,36 @@ test "simplified tables, line directions and unimplemented styles are distinguis
 
 test "HTML block attributes preserve line breaks and literal comparisons" {
     let html = r#"First<div style="color:red">Second</div><BR/>0 < 5 &amp; 10 > 2"#
-    assert plain_label(html) == "First\nSecond\n0 < 5 & 10 > 2"
+    let partial = false
+    assert plain_label("1 < 2<BR/>3 &amp; 4", mut partial) == "1 < 2\n3 & 4"
+    assert !partial
+    assert plain_label(html, mut partial) == "First\nSecond\n0 < 5 & 10 > 2"
+    assert partial
+}
+
+test "a long display label keeps its searchable suffix" {
+    let label = ""
+    for _ in 0u64..LABEL_LINES { label.push("&lt;br&gt;") }
+    label.push("Last line")
+    let g = parse("<mxGraphModel><root><mxCell vertex=\"1\" style=\"html=1;\" value=\"$label\"/></root></mxGraphModel>")?
+    layout(mut g)?
+    assert g.partial == 1 && search(g, "last line").len() == 1
+    assert warning(g.cells[0], g.paints[0]) == "Long label shortened"
+}
+
+test "notes distinguish missing images, fonts and endpoints from intentionally hidden content" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="layer" visible="0"/>
+        <mxCell id="hidden" parent="layer" vertex="1" style="shape=private;"/>
+        <mxCell id="a" vertex="1" style="shape=image;image=data:image/png,AAAA;"/>
+        <mxCell id="b" vertex="1" value="Queue" style="fontFamily=Georgia;"/>
+        <mxCell id="c" edge="1" source="a" target="gone"/>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    assert g.partial == 3 && !g.cells[1].partial
+    assert warning(g.cells[2], g.paints[g.cells[2].style]) == "Image omitted"
+    assert warning(g.cells[3], g.paints[g.cells[3].style]) == "Substituted font"
+    assert warning(g.cells[4], g.paints[g.cells[4].style]) == "Missing endpoint"
 }
 
 test "alpha applies after style colors and stencil placeholders leave underlying shapes visible" {
@@ -99,4 +165,15 @@ test "alpha applies after style colors and stencil placeholders leave underlying
     assert p.fill.a == 0.2 && p.line.a == 0.4 && !p.partial
     let placeholder = paint_style("shape=customStencil;fillColor=black;")
     assert placeholder.partial && placeholder.fill.a < 0.2
+}
+
+test "large embedded images keep a translucent placeholder and an explicit note" {
+    let data = std.bytes.Bytes.with_capacity(70000)
+    data.push_str("<mxGraphModel><root><mxCell vertex=\"1\" style=\"shape=image;image=data:image/png,")
+    data.resize(69000, 'A')
+    data.push_str(";\"/></root></mxGraphModel>")
+    let g = parse(data.view_of())?
+    let p = g.paints[0]
+    assert p.shape is .Unknown && p.fill.a < 0.2 && g.cells[0].partial
+    assert warning(g.cells[0], p) == "Image omitted"
 }

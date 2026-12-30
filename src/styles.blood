@@ -14,6 +14,7 @@ struct Paint {
     overview: ui.Color = ui.Color.from_rgb(0xaeb2b8, 1.0)
     width: f32 = 1.0
     size: f32 = 12.0
+    header: f32 = 26.0
     align: ui.TextAlign = .Center
     vertical: Vertical = .Middle
     label_x: ui.TextAlign = .Center
@@ -30,6 +31,8 @@ struct Paint {
     entry_x: f32 = -1.0
     entry_y: f32 = -1.0
     html: bool = false
+    image: bool = false
+    custom_font: bool = false
     partial: bool = false
 }
 
@@ -65,7 +68,6 @@ fn vertical(s: str) -> Vertical {
 
 fn paint_style(s: str) -> Paint {
     let p = Paint {}
-    if s.len() > 65536 { return Paint { shape: .Unknown, partial: true } }
     let opacity: f32 = 1.0
     let fill: f32 = 1.0
     let stroke: f32 = 1.0
@@ -104,6 +106,7 @@ fn paint_style(s: str) -> Paint {
             "labelPosition" => p.label_x = horizontal(v)
             "verticalLabelPosition" => p.label_y = vertical(v)
             "strokeWidth" => p.width = style_number(v, 1.0, 100.0)
+            "startSize" => p.header = style_number(v, 26.0, 10000.0)
             "rounded" => p.rounded = v == "1"
             "dashed" => p.dashed = v == "1"
             "html" => p.html = v == "1"
@@ -128,7 +131,9 @@ fn paint_style(s: str) -> Paint {
                 if v == "west" { p.partial = true }
             }
             "horizontal" | "startFill" | "endFill" => { if v == "0" { p.partial = true } }
-            "image" | "gradientColor" | "fontFamily" | "backgroundOutline" | "stencil" => {
+            "image" => p.image = !v.is_empty() && v != "none"
+            "fontFamily" => p.custom_font = !v.is_empty() && v != "none"
+            "gradientColor" | "backgroundOutline" | "stencil" => {
                 if v != "none" { p.partial = true }
             }
             "rotation" | "sketch" | "curved" | "shadow" | "flipH" | "flipV" | "comic" |
@@ -141,7 +146,8 @@ fn paint_style(s: str) -> Paint {
             _ => {}
         }
     }
-    if p.shape is .Unknown | .Lane | .Table || (p.upright && !(p.shape is .Line)) { p.partial = true }
+    if p.image || p.custom_font || p.shape is .Unknown | .Lane | .Table ||
+        (p.upright && !(p.shape is .Line)) { p.partial = true }
     // A solid bounding box for an unsupported stencil can obscure its entire interior.
     if p.shape is .Unknown { fill *= 0.15 }
     p.fill = p.fill.scale_alpha(fill * opacity)
@@ -150,7 +156,14 @@ fn paint_style(s: str) -> Paint {
     p
 }
 
-fn plain_label(value: str) -> str {
+const LABEL_BYTES: u64 = 4096
+const LABEL_LINES: u64 = 32
+
+fn long_label(value: str) -> bool {
+    value.len() > LABEL_BYTES || (value.len() >= LABEL_LINES && std.bytes.count_byte(value, '\n') >= LABEL_LINES)
+}
+
+fn plain_label(value: str, mut partial: bool) -> str {
     let out = ""
     let i: u64 = 0
     while i < value.len() {
@@ -168,6 +181,7 @@ fn plain_label(value: str) -> str {
         let stop = value.find_from(">", tag + 1) ?? value.len()
         if stop == value.len() { out.push(value[tag..]); break }
         let name = std.text.ascii_lower_str(value[start..end].clone())
+        if name != "br" { partial = true }
         if name == "br" || ((name == "div" || name == "p" || name == "li") &&
                 !out.is_empty() && !out.ends_with("\n")) {
             out.push("\n")

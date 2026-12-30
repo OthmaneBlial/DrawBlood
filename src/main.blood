@@ -3,6 +3,7 @@ namespace drawblood
 extern service Mac {
     fn prepare() = "db_prepare"
     fn file(source: u32, mut dest: [u8]) -> u64 = "db_file"
+    fn command() -> u32 = "db_command"
     fn pinch(mut x: f32, mut y: f32) -> f32 = "db_pinch"
 }
 
@@ -40,7 +41,7 @@ pub fn main() -> u8 {
             let x: f32 = 0.0
             let y: f32 = 0.0
             let factor = Mac.pinch(mut x, mut y)
-            if factor != 1.0 && x > rail_width(s.sidebar) && y > TOP {
+            if factor != 1.0 && x > rail_width(s.sidebar) && y > TOP && y < TOP + s.size.h && s.grid.cols != 0 {
                 s.camera.magnify(factor, x - rail_width(s.sidebar) - s.size.w / 2.0, y - TOP - s.size.h / 2.0)
                 scene.invalidate()
             }
@@ -51,6 +52,11 @@ pub fn main() -> u8 {
                 if scene.rect_of(ui.key("window")) is .Some(r) { s.size = canvas_size(r.w, r.h, s.sidebar) }
             }
             if !sh.poll_inputs_with(80, mut ev, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
+            loop {
+                let ch = Mac.command()
+                if ch == 0 { break }
+                scene.input_with(mut s, .Key { key: .Char { ch }, mods: ui.Mods { cmd: true } }, draw, on)
+            }
             path = file_path(if s.opening { 1u32 } else { 0u32 })
             s.opening = false
         }

@@ -9,7 +9,7 @@ const HEIGHT: f32 = 760.0
 enum Msg {
     Sidebar, Open, Page(u64), Previous, Next, Fit, Actual, Zoom(f32), Find, Query(str), Match(bool), Hit(u64),
     Escape, Details, Reveal(u64), Drag(ui.canvas.Pt), Finish(ui.canvas.Pt), Release, Pan(f32, f32),
-    Magnify(f32, f32, f32), Locate(f32, f32), Scroll(f32)
+    Magnify(f32, f32, f32), Detail(f32, f32), Locate(f32, f32), Scroll(f32)
 }
 
 fn rail_width(visible: bool) -> f32 { if visible { RAIL } else { 0.0 } }
@@ -27,6 +27,7 @@ struct Viewer {
     preview: ui.ImageId = ui.ImageId.none()
     size: ui.Size = canvas_size(WIDTH, HEIGHT, true)
     camera: Camera = Camera {}
+    cameras: Vec<Option<Camera>> = []
     drag: Option<ui.canvas.Pt> = .None
     query: str = ""
     hits: Vec<u32> = []
@@ -49,6 +50,7 @@ fn Viewer.open(mut s: Viewer, path: str) needs { std.sys.Fs } {
     let book = catalog(path) catch { e => { s.error = reason(e); return } }
     s.name = std.path.file_name(path) ?? path.clone()
     s.book = .Some(move book)
+    s.cameras = []
     s.pending = 0
     s.query = ""
     s.scroll = 0.0
@@ -57,6 +59,9 @@ fn Viewer.open(mut s: Viewer, path: str) needs { std.sys.Fs } {
 fn Viewer.load(mut s: Viewer) needs { std.sys.Fs, Deflate } {
     let n = std.mem.replace(mut s.pending, NONE)
     if n >= s.count() { return }
+    // Keep only the camera for each visited page, never a second graph.
+    if s.cameras.is_empty() { s.cameras = Vec.filled<Option<Camera>>(s.count(), .None) }
+    else if s.grid.cols != 0 { s.cameras[s.page] = .Some(s.camera) }
     // Evict the previous page before allocating the next page's parser tables.
     s.page = n
     s.graph = Graph {}
@@ -68,10 +73,11 @@ fn Viewer.load(mut s: Viewer) needs { std.sys.Fs, Deflate } {
     s.details = false
     s.error = ""
     s.drag = .None
+    s.camera = Camera {}
     let .Some(book) = s.book else { return }
     s.graph = book.load(n) catch { e => { s.error = reason(e); return } }
     s.grid = index_graph(s.graph)
-    s.camera = initial(s.graph, s.size)
+    s.camera = if s.cameras[n] is .Some(saved) { saved } else { initial(s.graph, s.size) }
     if s.graph.partial > 0 {
         for i in 0u64..s.graph.cells.len() {
             if s.graph.cells[i].partial && !(s.graph.cells[i].kind is .Layer) { s.warnings.push(i.to_u32()) }
@@ -85,7 +91,8 @@ fn Viewer.reveal(mut s: Viewer, i: u64) {
     s.selected = i
     let c = s.graph.cells[i]
     if c.hidden { return }
-    let at = if c.kind is .Edge { c.offset } else { center(c.area) }
+    let at = if !c.label.is_empty() { center(label_frame(c, s.graph.paints[c.style])) }
+        else if c.kind is .Edge { c.offset } else { center(c.area) }
     s.camera = Camera { x: at.x, y: at.y, zoom: std.num.max(1.0, s.camera.zoom) }
 }
 
@@ -132,13 +139,19 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match move msg {
         .Sidebar => s.sidebar = !s.sidebar
         .Open => s.opening = true
-        .Page(i) => s.pending = i
+        .Page(i) => { if i != s.page || s.grid.cols == 0 { s.pending = i } }
         .Previous => { if s.page > 0 { s.pending = s.page - 1 } }
         .Next => { if s.page + 1 < s.count() { s.pending = s.page + 1 } }
         .Fit => s.camera = fit(s.graph.bounds, s.size)
         .Actual => s.camera.zoom = 1.0
         .Zoom(factor) => s.camera.magnify(factor, 0.0, 0.0)
         .Magnify(factor, dx, dy) => s.camera.magnify(factor, dx, dy)
+        .Detail(dx, dy) => {
+            if s.camera.zoom < 1.0 && dense(s.grid, s.graph, s.camera.view(s.size)) {
+                s.camera.pan(dx, dy)
+                s.camera.zoom = 1.0
+            } else { s.camera.magnify(1.6, dx, dy) }
+        }
         .Pan(dx, dy) => s.camera.pan(dx, dy)
         .Drag(pt) => {
             if s.drag is .Some(old) { s.camera.pan(old.x - pt.x, old.y - pt.y) }
@@ -150,7 +163,7 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         }
         .Release => s.drag = .None
         .Locate(x, y) => {
-            if dense(s.grid, s.camera.view(s.size)) { s.camera.zoom = 1.0 }
+            if dense(s.grid, s.graph, s.camera.view(s.size)) { s.camera.zoom = 1.0 }
             let bounds = s.graph.bounds
             s.camera.x = std.num.clamp(x, bounds.x, bounds.right())
             s.camera.y = std.num.clamp(y, bounds.y, bounds.bottom())
@@ -184,7 +197,7 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 fn pointer(move e: ui.InputEvent, dragging: bool) -> ui.Reply<Msg> {
     match e.kind {
         .Down { clicks, .. } => {
-            if clicks == 2 { return .Send(.Magnify(1.6, e.x - e.rect.w / 2.0, e.y - e.rect.h / 2.0)) }
+            if clicks == 2 { return .Send(.Detail(e.x - e.rect.w / 2.0, e.y - e.rect.h / 2.0)) }
             .Send(.Drag(ui.canvas.Pt.new(e.x, e.y)))
         }
         .Move if dragging => .Send(.Drag(ui.canvas.Pt.new(e.x, e.y)))

@@ -18,6 +18,10 @@ test "the canvas handles a complete drag in one event batch, then wheel and trac
     scene.prefer(.Instant)
     let shell = ui.Window.headless(.Light)
     let s = Viewer {}
+    s.graph = parse(r#"<mxGraphModel><root><mxCell vertex="1">
+        <mxGeometry width="150" height="70"/></mxCell></root></mxGraphModel>"#)?
+    layout(mut s.graph)?
+    s.grid = index_graph(s.graph)
     let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
     send_input(mut scene, mut s, .Down { x: 660.0, y: 440.0 })
     assert s.drag.is_some()
@@ -29,6 +33,13 @@ test "the canvas handles a complete drag in one event batch, then wheel and trac
     assert s.camera.x == 109.0 && s.camera.y == 73.0
     send_input(mut scene, mut s, .Wheel { x: 550.0, y: 365.0, dy: -12.0 })
     assert s.camera.zoom > 1.0
+    let cmd = ui.Mods { cmd: true }
+    send_input(mut scene, mut s, .Key { key: .Char { ch: 49 }, mods: cmd })
+    assert s.camera.zoom == 1.0
+    send_input(mut scene, mut s, .Key { key: .Char { ch: 43 }, mods: cmd })
+    assert s.camera.zoom == 1.25
+    send_input(mut scene, mut s, .Key { key: .Char { ch: 45 }, mods: cmd })
+    assert s.camera.zoom == 1.0
 }
 
 test "switching pages evicts old cells and updates matches and incomplete rendering details" {
@@ -53,9 +64,10 @@ test "switching pages evicts old cells and updates matches and incomplete render
 
 test "the matches list follows keyboard and pointer selection across the page" {
     let s = Viewer { size: ui.Size { w: 600.0, h: 500.0 } }
+    s.graph.paints.push(Paint {})
     for i in 0u64..25u64 {
         let area = ui.Rect.new(100.0 * i.to_f32(), 60.0, 80.0, 40.0)
-        s.graph.cells.push(Cell { kind: .Vertex, label: "Server $i", area })
+        s.graph.cells.push(Cell { kind: .Vertex, label: "Server $i", rect: area, area })
     }
     s.query = "server"
     s.find()
@@ -74,13 +86,53 @@ test "the matches list follows keyboard and pointer selection across the page" {
     assert counted(1, "connector") == "1 connector"
 }
 
+test "page changes restore cameras across a failed page and forget them on a new document" {
+    provide { std.sys.MemFs, Deflate } {
+        std.sys.write_text("map.drawio", r#"<mxfile>
+            <diagram><mxGraphModel><root><mxCell vertex="1" id="a">
+                <mxGeometry width="150" height="70"/></mxCell></root></mxGraphModel></diagram>
+            <diagram>damaged!</diagram>
+            <diagram><mxGraphModel><root><mxCell vertex="1" id="b">
+                <mxGeometry x="300" width="100" height="60"/></mxCell></root></mxGraphModel></diagram>
+        </mxfile>"#)?
+        std.sys.write_text("other.drawio", "<mxGraphModel><root/></mxGraphModel>")?
+        let s = Viewer {}
+        s.open("map.drawio")
+        s.load()
+        s.camera = Camera { x: -113.0, y: 200.0, zoom: 2.5 }
+        let _ = on(mut s, .Page(0), ui.Cmds.new<Msg>())
+        assert s.pending == NONE
+        s.pending = 1
+        s.load()
+        assert !s.error.is_empty() && s.graph.cells.is_empty() && s.grid.cols == 0
+        s.pending = 2
+        s.load()
+        assert s.error.is_empty() && s.camera.x == 350.0
+        s.pending = 0
+        s.load()
+        assert s.graph.cells.len() == 1 && s.graph.cells[0].id == "a"
+        assert s.camera.x == -113.0 && s.camera.y == 200.0 && s.camera.zoom == 2.5
+        s.open("other.drawio")
+        s.load()
+        assert s.cameras.len() == 1 && s.camera.x == 0.0 && s.camera.y == 0.0
+    }
+}
+
 test "the navigator clamps clicks in its margins and leaves overview at readable scale" {
     let area = ui.Rect.new(-50000.0, -200.0, 100000.0, 400.0)
     let grid = Grid { bounds: area, width: area.w, height: area.h, cols: 1, rows: 1,
         tiles: [Tile { area, blocks: 10000 }] }
-    let s = Viewer { graph: Graph { bounds: area }, grid: move grid }
+    let s = Viewer { graph: Graph { bounds: area, blocks: 10000 }, grid: move grid }
     let _ = on(mut s, .Fit, ui.Cmds.new<Msg>())
     assert s.camera.zoom < 0.1
+    let dx = 18000.0 * s.camera.zoom
+    let _ = on(mut s, .Detail(dx, 0.0), ui.Cmds.new<Msg>())
+    assert (s.camera.x - 18000.0).abs() < 0.01 && s.camera.zoom == 1.0
+    let _ = on(mut s, .Detail(0.0, 0.0), ui.Cmds.new<Msg>())
+    assert s.camera.zoom > 1.0
+    let _ = on(mut s, .Fit, ui.Cmds.new<Msg>())
     let _ = on(mut s, .Locate(2400.0, 1000.0), ui.Cmds.new<Msg>())
     assert s.camera.x == 2400.0 && s.camera.y == 200.0 && s.camera.zoom == 1.0
+    assert zoom_label(0.012) == "1.2%" && zoom_label(1.0) == "100%"
+    assert zoom_label(0.00001) == "<0.1%"
 }

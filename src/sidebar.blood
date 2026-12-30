@@ -97,12 +97,16 @@ fn miniature(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
 }
 
 fn warning(c: Cell, paint: Paint) -> str {
-    if c.hidden { return "Hidden or missing endpoint" }
+    if c.hidden { return "Missing endpoint" }
     if c.collapsed { return "Collapsed group" }
+    if paint.image { return "Image omitted" }
     if paint.shape is .Unknown { return "Unsupported shape" }
     if paint.shape is .Lane { return "Simplified swimlane" }
     if paint.shape is .Table { return "Approximate cell borders" }
+    if long_label(c.label) { return "Long label shortened" }
+    if paint.custom_font { return "Substituted font" }
     if c.kind is .Edge { return "Approximate connector" }
+    if paint.dashed { return "Solid border" }
     if paint.html { return "Plain text or partial style" }
     "Partial style"
 }
@@ -200,6 +204,7 @@ fn sidebar(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
             }
         }
         navigation(mut v, s, size)
+        if s.graph.blocks + s.graph.edges == 0 { return }
         v.col("navigator", ui.Box { h: fixed(174.0), gap: 11.0, justify: .End, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
             v.row("title", ui.Box { align: .Center, gap: 7.0 }) { mut v =>
                 symbol(mut v, "mapicon", "viewfinder", MUTED, 13.0)

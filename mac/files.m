@@ -5,11 +5,23 @@
 static NSURL *pending;
 static CGFloat scale = 1;
 static NSPoint cursor;
+static uint32_t commands[64];
+static size_t firstCommand, commandCount;
 
 @interface DBFiles : NSObject
 @end
 
 @implementation DBFiles
+- (void)selectCommand:(NSMenuItem *)sender {
+    if (commandCount < 64) commands[commandCount++] = (uint32_t)sender.tag;
+}
+
+- (void)add:(NSString *)label key:(NSString *)key to:(NSMenu *)menu {
+    NSMenuItem *item = [menu addItemWithTitle:label action:@selector(selectCommand:) keyEquivalent:key];
+    item.target = self;
+    item.tag = [key characterAtIndex:0];
+}
+
 - (void)openDocument:(id)sender {
     NSOpenPanel *panel = NSOpenPanel.openPanel;
     panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"drawio"], UTTypeXML];
@@ -37,6 +49,22 @@ void db_prepare(void) {
         NSMenu *menu = [[NSMenu alloc] initWithTitle:@"File"];
         [menu addItemWithTitle:@"Open…" action:@selector(openDocument:) keyEquivalent:@"o"].target = files;
         [NSApp.mainMenu insertItemWithTitle:@"File" action:nil keyEquivalent:@"" atIndex:1].submenu = menu;
+        for (NSMenuItem *item in NSApp.mainMenu.itemArray) {
+            NSMenu *sub = item.submenu;
+            if ([sub.title isEqualToString:@"Edit"]) {
+                [sub addItem:NSMenuItem.separatorItem];
+                [files add:@"Find on Page…" key:@"f" to:sub];
+            } else if ([sub.title isEqualToString:@"View"]) {
+                [sub addItem:NSMenuItem.separatorItem];
+                [files add:@"Zoom In" key:@"+" to:sub];
+                [files add:@"Zoom Out" key:@"-" to:sub];
+                [files add:@"Actual Size" key:@"1" to:sub];
+                [files add:@"Fit Page" key:@"0" to:sub];
+                [sub addItem:NSMenuItem.separatorItem];
+                [files add:@"Previous Page" key:@"[" to:sub];
+                [files add:@"Next Page" key:@"]" to:sub];
+            }
+        }
         [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^NSEvent *(NSEvent *e) {
             if (e.window != NSApp.mainWindow) return e;
             cursor = e.locationInWindow;
@@ -45,6 +73,13 @@ void db_prepare(void) {
             return nil;
         }];
     }];
+}
+
+// Route AppKit's menu selections through the same Blood key bindings.
+uint32_t db_command(void) {
+    if (firstCommand < commandCount) return commands[firstCommand++];
+    firstCommand = commandCount = 0;
+    return 0;
 }
 
 size_t db_file(uint32_t source, uint8_t *bytes, size_t capacity) {

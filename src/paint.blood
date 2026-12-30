@@ -33,19 +33,55 @@ fn segment(mut v: ui.View<Msg>, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color,
     }
 }
 
-fn line(mut v: ui.View<Msg>, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color, width: f32, dashed: bool) {
-    let d = a.dist(b)
-    if !dashed || d < 6.0 || d > 6000.0 {
-        segment(mut v, a, b, ink, width)
+fn clip_axis(a: f64, b: f64, low: f32, high: f32, mut enter: f64, mut leave: f64) -> bool {
+    if a == b { return a >= low.to_f64() && a <= high.to_f64() }
+    let t0 = (low.to_f64() - a) / (b - a)
+    let t1 = (high.to_f64() - a) / (b - a)
+    enter = std.num.max(enter, std.num.min(t0, t1))
+    leave = std.num.min(leave, std.num.max(t0, t1))
+    enter < leave
+}
+
+// Intersect the two parameter intervals before tessellating. A wire's
+// bounding box can cover the screen while the wire misses it entirely.
+fn clip_line(mut a: ui.canvas.Pt, mut b: ui.canvas.Pt, clip: ui.Rect) -> bool {
+    if clip.contains(a.x, a.y) && clip.contains(b.x, b.y) { return true }
+    let enter: f64 = 0.0
+    let leave: f64 = 1.0
+    let x = a.x.to_f64()
+    let y = a.y.to_f64()
+    if !clip_axis(x, b.x.to_f64(), clip.x, clip.right(), mut enter, mut leave) ||
+       !clip_axis(y, b.y.to_f64(), clip.y, clip.bottom(), mut enter, mut leave) { return false }
+    let dx = b.x.to_f64() - x
+    let dy = b.y.to_f64() - y
+    a = ui.canvas.Pt.new((x + enter * dx).to_f32(), (y + enter * dy).to_f32())
+    b = ui.canvas.Pt.new((x + leave * dx).to_f32(), (y + leave * dy).to_f32())
+    true
+}
+
+fn line(mut v: ui.View<Msg>, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color, width: f32,
+        dashed: bool, clip: ui.Rect) {
+    let p = a
+    let q = b
+    if !clip_line(mut p, mut q, clip) { return }
+    if !dashed || a.dist(b) < 6.0 {
+        segment(mut v, p, q, ink, width)
         return
     }
-    let dx = (b.x - a.x) / d
-    let dy = (b.y - a.y) / d
+    let d = p.dist(q)
+    if d < 0.01 { return }
+    let dx = (q.x - p.x) / d
+    let dy = (q.y - p.y) / d
     let step = std.num.max(8.0, width * 6.0)
-    let pos: f32 = 0.0
+    // Keep the dash pattern anchored to the source as the camera moves.
+    let skipped = p.dist(a)
+    let pos = std.f32.floor(skipped / step) * step - skipped
     while pos < d {
+        let start = std.num.max(0.0, pos)
         let end = std.num.min(pos + step * 0.57, d)
-        segment(mut v, a.translate(pos * dx, pos * dy), a.translate(end * dx, end * dy), ink, width)
+        if end > start {
+            segment(mut v, p.translate(start * dx, start * dy), p.translate(end * dx, end * dy), ink, width)
+        }
         pos += step
     }
 }
@@ -71,18 +107,22 @@ fn Projection.box(t: Projection, r: ui.Rect) -> ui.Rect {
     ui.Rect.new((r.x - t.view.x) * t.z, (r.y - t.view.y) * t.z, r.w * t.z, r.h * t.z)
 }
 
+fn Projection.clip(t: Projection, pad: f32) -> ui.Rect {
+    ui.Rect.new(0.0, 0.0, t.view.w * t.z, t.view.h * t.z).inset(-pad)
+}
+
 fn wire(mut v: ui.View<Msg>, g: Graph, c: Cell, p: Paint, t: Projection, selected: bool) {
     let ink = if selected { rgb(0xd52e43) } else { p.line }
+    if ink.a == 0.0 { return }
     let w = if selected { 3.0 } else { std.num.max(1.0, p.width * t.z) }
     let tip = std.num.max(3.0, (6.0 + p.width * 1.5) * t.z)
+    let clip = t.clip(tip)
     for i in c.first..c.last {
         let a = t.pt(g.points[i])
         let b = t.pt(g.points[i + 1])
-        if std.num.max(a.x, b.x) < -tip || std.num.min(a.x, b.x) > t.view.w * t.z + tip ||
-            std.num.max(a.y, b.y) < -tip || std.num.min(a.y, b.y) > t.view.h * t.z + tip { continue }
-        line(mut v, a, b, ink, w, p.dashed && t.z > 0.25)
-        if p.start_arrow && i == c.first { arrow(mut v, b, a, ink, tip) }
-        if p.end_arrow && i + 1 == c.last { arrow(mut v, a, b, ink, tip) }
+        line(mut v, a, b, ink, w, p.dashed && t.z > 0.25, clip)
+        if p.start_arrow && i == c.first && clip.contains(a.x, a.y) { arrow(mut v, b, a, ink, tip) }
+        if p.end_arrow && i + 1 == c.last && clip.contains(b.x, b.y) { arrow(mut v, a, b, ink, tip) }
     }
 }
 
@@ -112,18 +152,19 @@ fn block(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection, selected: bool) 
         let focus = t.box(c.area).inset(-5.0)
         quad(mut v, focus, ui.Color.from_rgb(0xffbf4a, 0.3), radius + 4.0, rgb(0xd92d46), 2.0)
     }
+    if !intersects(r, t.clip(w)) { return }
     if p.shape is .Group {
         quad(mut v, r, ui.Color.clear(), 4.0, rgb(0xc1c7ce), 0.7)
     } else if p.shape is .Lane {
         quad(mut v, r, ui.Color.clear(), radius, p.line, w)
-        quad(mut v, r.with_h(std.num.min(r.h, 26.0 * t.z)), p.fill, radius, p.line, w)
+        if p.header > 0.0 { quad(mut v, t.box(label_frame(c, p)), p.fill, radius, p.line, w) }
     } else if p.shape is .Text {
         return
     } else if p.shape is .Line {
         let mid = center(r)
         let a = if p.upright { ui.canvas.Pt.new(mid.x, r.y) } else { ui.canvas.Pt.new(r.x, mid.y) }
         let b = if p.upright { ui.canvas.Pt.new(mid.x, r.bottom()) } else { ui.canvas.Pt.new(r.right(), mid.y) }
-        line(mut v, a, b, p.line, w, p.dashed)
+        line(mut v, a, b, p.line, w, p.dashed, t.clip(w))
     } else if p.shape is .Table {
         quad(mut v, r, p.fill, 0.0, p.line.scale_alpha(0.55), w * 0.75)
     } else if r.w < 5.0 || r.h < 5.0 {
@@ -144,7 +185,11 @@ fn block(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection, selected: bool) 
 fn label_lines(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font) -> Vec<str> {
     let lines = Vec.new<str>()
     for part in text.split("\n") {
-        if width < 24.0 || v.measure_text(part, font) <= width || !part.contains(" ") {
+        if lines.len() == LABEL_LINES {
+            lines[LABEL_LINES - 1].push("…")
+            break
+        }
+        if width < 24.0 || !part.contains(" ") || v.measure_text(part, font) <= width {
             lines.push(part.clone())
         } else {
             let row = ""
@@ -154,16 +199,18 @@ fn label_lines(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font) -> Vec
                 let w = v.measure_text(word, font)
                 if !row.is_empty() && used + space + w > width {
                     lines.push(std.mem.take(mut row))
+                    if lines.len() == LABEL_LINES {
+                        lines[LABEL_LINES - 1].push("…")
+                        return lines
+                    }
                     used = 0.0
                 }
                 if !row.is_empty() { row.push(" "); used += space }
                 row.push(word)
                 used += w
-                if lines.len() >= 32 { return lines }
             }
             lines.push(move row)
         }
-        if lines.len() >= 32 { break }
     }
     lines
 }
@@ -174,12 +221,15 @@ fn caption(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection) {
     let face = if p.bold { ui.FACE_BOLD } else { ui.FACE_REGULAR }
     let font = ui.Font.aligned(size, face, p.align)
     let edge = c.kind is .Edge
-    let box = if p.shape is .Lane { c.area.with_h(26.0) } else { label_frame(c, p) }
+    let box = label_frame(c, p)
+    if !intersects(box, t.view) { return }
     let at = t.pt(center(box))
     let w = std.num.max(4.0, (box.w - 6.0) * t.z)
     let pitch = size * 1.22
-    let label = c.label[..c.label.floor_char_boundary(std.num.min(4096u64, c.label.len()))].clone()
-    let lines = label_lines(mut v, label, w, font)
+    let lines = if c.label.len() > LABEL_BYTES {
+        let end = c.label.floor_char_boundary(LABEL_BYTES - 3)
+        label_lines(mut v, "${c.label[..end]}…", w, font)
+    } else { label_lines(mut v, c.label, w, font) }
     let h = pitch * lines.len().to_f32()
     let x = at.x - w * 0.5
     let slack = std.num.max(0.0, (box.h - 4.0) * t.z - h) * 0.5
@@ -191,8 +241,8 @@ fn caption(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection) {
     }
 }
 
-fn dense(grid: Grid, view: ui.Rect) -> bool {
-    if grid.cols == 0 || !intersects(grid.bounds, view) { return false }
+fn dense(grid: Grid, g: Graph, view: ui.Rect) -> bool {
+    if g.blocks <= 9000 || grid.cols == 0 || !intersects(grid.bounds, view) { return false }
     let span = grid.span(view)
     // The overview represents blocks. Long crossing wires alone must never
     // switch a sparse viewport to a blank block map.
@@ -200,8 +250,22 @@ fn dense(grid: Grid, view: ui.Rect) -> bool {
     for y in span.y..=span.bottom {
         for x in span.x..=span.right {
             let tile = grid.tiles[y * grid.cols + x]
-            if tile.blocks > 0 && intersects(tile.area, view) { count += tile.blocks }
-            if count > 9000 { return true }
+            let r = tile.area
+            if tile.blocks == 0 || !intersects(r, view) { continue }
+            if r.x >= view.x && r.y >= view.y && r.right() <= view.right() && r.bottom() <= view.bottom() {
+                count += tile.blocks
+                if count > 9000 { return true }
+                continue
+            }
+            // A distant outlier can put thousands of local nodes in one
+            // tile. Count the visible portion so zooming still reveals them.
+            for id in tile.ids {
+                let c = g.cells[id.to_u64()]
+                if c.kind is .Vertex && intersects(c.rect, view) {
+                    count += 1
+                    if count > 9000 { return true }
+                }
+            }
         }
     }
     false
@@ -239,16 +303,16 @@ fn dots(mut v: ui.View<Msg>, t: Projection, size: ui.Size) {
     }
 }
 
-fn diagram(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
+fn diagram(mut v: ui.View<Msg>, s: Viewer, size: ui.Size, compact: bool) {
     let t = Projection { view: s.camera.view(size), z: s.camera.zoom }
     let grid = s.grid
     let g = s.graph
-    if dense(grid, t.view) {
+    if compact {
         overview(mut v, grid, g, t)
         return
     }
     dots(mut v, t, size)
-    let ids = grid.visible(g, t.view.inset(-6.0 / t.z))
+    let ids = grid.visible(g, t.view.inset(-std.num.max(grid.pad, 6.0 / t.z)))
     for id in ids {
         let i = id.to_u64()
         let c = g.cells[i]

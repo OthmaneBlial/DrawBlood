@@ -73,8 +73,39 @@ test "long wires outside the viewport cannot trigger a blank block overview" {
     let area = ui.Rect.new(0.0, 0.0, 100.0, 100.0)
     let grid = Grid { bounds: area, width: 100.0, height: 100.0, cols: 1, rows: 1,
         tiles: [Tile { area }], spanning: Vec.filled<u32>(18001, 0) }
-    assert !dense(grid, area)
+    let g = Graph { blocks: 9001 }
+    assert !dense(grid, g, area)
     grid.tiles[0].blocks = 9001
-    assert dense(grid, area)
-    assert !dense(grid, area.offset(150.0, 0.0))
+    assert dense(grid, g, area)
+    assert !dense(grid, g, area.offset(150.0, 0.0))
+}
+
+test "a distant outlier cannot keep the local diagram in overview at high zoom" {
+    let bounds = ui.Rect.new(0.0, 0.0, 10000000.0, 80.0)
+    let g = Graph { bounds, blocks: 10001, paints: [Paint {}] }
+    for i in 0u64..10001u64 {
+        let x = if i == 10000 { bounds.w - 3.0 } else { i.to_f32() * 5.0 }
+        let r = ui.Rect.new(x, 0.0, 3.0, 4.0)
+        g.cells.push(Cell { kind: .Vertex, rect: r, area: r })
+    }
+    let grid = index_graph(g)
+    assert dense(grid, g, bounds)
+    assert !dense(grid, g, ui.Rect.new(0.0, 0.0, 300.0, 80.0))
+}
+
+test "clip long crossing wires in both directions and reject diagonals outside the canvas" {
+    let clip = ui.Rect.new(0.0, 0.0, 100.0, 80.0)
+    let a = ui.canvas.Pt.new(-50000.0, 22.0)
+    let b = ui.canvas.Pt.new(70000.0, 22.0)
+    assert clip_line(mut a, mut b, clip)
+    assert a.x.abs() < 0.01 && (b.x - 100.0).abs() < 0.01 && b.y == 22.0
+    a = ui.canvas.Pt.new(120.0, 120.0)
+    b = ui.canvas.Pt.new(-20.0, -20.0)
+    assert clip_line(mut a, mut b, clip)
+    assert a.x == 80.0 && a.y == 80.0 && b.x.abs() < 0.01 && b.y.abs() < 0.01
+    a = ui.canvas.Pt.new(-10.0, 72.0)
+    b = ui.canvas.Pt.new(15.0, 97.0)
+    assert !clip_line(mut a, mut b, clip)
+    b = ui.canvas.Pt.new(-10.0, 2.0)
+    assert !clip_line(mut a, mut b, clip)
 }
