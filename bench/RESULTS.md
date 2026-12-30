@@ -96,6 +96,10 @@ from the live window comparison.
 
 [Nine raw measurements](results/catalog.csv) · [Open the page 10 image](../docs/Grid.png) · [Repeat the test](README.md#on-demand-loading)
 
+In a [second series on `02b4543`](results/02b4543/catalog.csv) the three
+peaks were **112.1, 112.6 and 112.6 MiB**. All three exports of page 10
+matched the earlier PNG byte for byte.
+
 The first pass still reads the file to locate page boundaries. Only
 the requested page becomes an in-memory graph. This test measures one
 100,000-block page at a time.

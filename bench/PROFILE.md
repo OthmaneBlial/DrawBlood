@@ -1,4 +1,49 @@
-## Profiling DrawBlood
+# Profiling DrawBlood
+
+## What changed in the reader
+
+We rebuilt [the first app](https://github.com/OthmaneBlial/DrawBlood/commit/88ca66a2ab4330f8349342bf0763c18564922b46)
+and [`02b4543`](https://github.com/OthmaneBlial/DrawBlood/commit/02b45432141267b446598f241c4ed5430636bbe6)
+with Blood 0.0.27. Both inspectors read the same 100,000 blocks and 99,999
+connectors. We alternated which build ran first in each of seven pairs per
+file. The table shows medians. These processes ran without a window.
+
+| Input | Load before | Load after | Peak RSS before | Peak RSS after | RSS saved |
+|---|---:|---:|---:|---:|---:|
+| Plain XML | 148.5 ms | 129.0 ms | 138.4 MiB | **46.0 MiB** | 66.7% |
+| Compressed | 195.4 ms | 197.3 ms | 167.3 MiB | **47.5 MiB** | 71.6% |
+
+Load time covers `Book.load`, including parsing and resolving references.
+Peak RSS covers the whole inspector. The compressed version used about
+120 MiB less memory and took 1.9 ms longer to load. The [28 raw observations](results/02b4543/parser.tsv)
+include both resident memory and physical footprint in bytes.
+
+The [reader](../src/document.blood) now streams the page through the XML
+scanner. Its [model builder](../src/model.blood) reserves one entry per ID,
+even for forward references. It looks up plain styles directly in the XML
+buffer, allocating a string on a cache miss. The parser drops its lookup
+tables before the renderer builds the spatial index.
+
+We also repeated the [zoom sweep](README.md#drawblood-zoom-profile) at
+the same 480 scales, three times per build. All these measurements ran
+offscreen with the desktop locked, so they exclude input and display
+latency. The first two columns are medians of the per-run median and
+nearest-rank p95. The other columns cover all frames.
+
+| Renderer | Frame median | Frame p95 | Slowest frame | Over 16.67 ms |
+|---|---:|---:|---:|---:|
+| First build | 4.617 ms | 7.928 ms | 14.393 ms | 0 / 1,440 |
+| `02b4543` | 4.825 ms | 7.371 ms | 14.389 ms | 0 / 1,440 |
+
+The typical frame got slightly slower and the p95 improved. Both builds
+exceeded 16.67 ms in [other conditions](#repeat-while-the-mac-was-in-use).
+[Raw frame times](results/02b4543/) · [Live window results](RESULTS.md)
+
+```sh
+python3 bench/report.py bench/results/02b4543/*.tsv
+```
+
+## Earlier profiles
 
 Compare [the first app build](https://github.com/OthmaneBlial/DrawBlood/commit/88ca66a2ab4330f8349342bf0763c18564922b46)
 with the [optimized viewer](https://github.com/OthmaneBlial/DrawBlood/commit/e3270b285446b74c71381bfb59c7bb3520fd03ed).
@@ -104,12 +149,8 @@ for run in 1 2 3; do
   build/render build/grid.drawio --sweep > "build/zoom-release-$run.tsv"
 done
 python3 bench/report.py build/zoom-*.tsv
-for file in build/grid.drawio build/grid-z.drawio; do
-  for run in 1 2 3 4 5; do
-    /usr/bin/time -l build/inspect-baseline "$file"
-    /usr/bin/time -l build/inspect "$file"
-  done
-done
+python3 bench/pages.py --reader > build/parser.tsv
+python3 bench/report.py build/parser.tsv
 ```
 
 The inspector prints file, page, visible blocks, visible connectors,

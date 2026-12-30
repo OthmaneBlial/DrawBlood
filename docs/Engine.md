@@ -49,7 +49,8 @@ written in the same language, on the same in-memory page. Both return
 exactly the same ordered cell IDs. At 500 positions across the grid at 100%
 zoom, the median query took **5.96 µs with the index and 476.60 µs with the
 scan**. The timings cover just the selection step. They exclude loading,
-building the index and drawing the result.
+building the index and drawing the result. A [repeat on `02b4543`](../bench/results/02b4543/visibility.tsv)
+returned the same IDs in both paths and measured **5.50 µs and 463.19 µs**.
 
 To repeat the [experiment](../bench/visibility.blood) after generating
 `build/grid.drawio`, run

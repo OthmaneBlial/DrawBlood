@@ -1,4 +1,4 @@
-"""Measure page eviction or the cost of opening one page in a much larger book."""
+"""Measure active-page loading, switching, and opening one page in a larger book."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -20,8 +20,26 @@ def digest(path):
 
 def measure(*command):
     trial = subprocess.run(["/usr/bin/time", "-l", *command], text=True, capture_output=True, check=True)
-    rss = next(line for line in trial.stderr.splitlines() if "maximum resident set size" in line)
-    return trial.stdout.strip(), int(rss.split()[0])
+    def stat(key):
+        return next(int(line.split()[0]) for line in trial.stderr.splitlines() if key in line)
+    return trial.stdout.strip(), stat("maximum resident set size"), stat("peak memory footprint")
+
+
+def reader():
+    builds = [("before", "build/inspect-baseline"), ("final", "build/inspect")]
+    print("build\tfile\tload_us\tmax_rss\tpeak_footprint")
+    for name in ("grid.drawio", "grid-z.drawio"):
+        path = Path("build") / name
+        before = digest(path)
+        for _ in range(7):
+            for label, exe in builds:
+                report, rss, footprint = measure(exe, path)
+                file, page, blocks, wires, notes, us = report.split("\t")
+                assert file == str(path) and (page, blocks, wires, notes) == ("1", "100000", "99999", "0")
+                assert min(int(us), rss, footprint) > 0
+                print(label, name, us, rss, footprint, sep="\t")
+            builds.reverse()
+        assert before == digest(path)
 
 
 def catalog():
@@ -43,7 +61,7 @@ def catalog():
     for run in range(3):
         for path, count, number in cases[run:] + cases[:run]:
             output = Path(f"build/pages-{count}-open-{number}-{run + 1}.png").resolve()
-            _, rss = measure("build/render", path, output, str(number - 1), "1180", "760")
+            _, rss, _ = measure("build/render", path, output, str(number - 1), "1180", "760")
             assert output.read_bytes().startswith(b"\x89PNG") and rss > 0
             print(f"{run + 1},{path.stat().st_size},{count},{number},{rss}")
     assert hashes == [digest(single), digest(book)]
@@ -59,7 +77,7 @@ def switching():
         stream.write(b'<diagram name="Corrupt">!?bad!</diagram></mxfile>')
     before = digest(book)
     for passes in (1, 10):
-        message, rss = measure("build/pages", book, str(passes))
+        message, rss, _ = measure("build/pages", book, str(passes))
         assert message == f"{passes * 5} page loads and frames"
         assert digest(book) == before
         print(f"{message}, peak RSS {rss / 2**20:.1f} MiB, file unchanged")
@@ -67,8 +85,10 @@ def switching():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", action="store_true", help="Create and sample a 342 MB, ten-page book")
-    if parser.parse_args().catalog:
-        catalog()
-    else:
-        switching()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--catalog", action="store_const", dest="run", const=catalog,
+                       help="Create and sample a 342 MB, ten-page book")
+    modes.add_argument("--reader", action="store_const", dest="run", const=reader,
+                       help="Alternate the baseline and current inspectors on the 100k files")
+    parser.set_defaults(run=switching)
+    parser.parse_args().run()

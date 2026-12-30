@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">DrawBlood</h1>
 <p align="center">
-  <strong>100,000 blocks. A usable view in 596 ms.</strong><br>
+  <strong>100,000 blocks. First zoom in 596 ms.</strong><br>
   A read-only draw.io viewer for Apple Silicon, written in <a href="https://github.com/anomalyco/blood">Blood</a>.
 </p>
 <p align="center">
@@ -18,50 +18,40 @@
 
 [![Time to a visible zoom on 100,000 blocks. DrawBlood 596 ms, draw.io Desktop 46,474 ms. Peak RSS 146.0 vs 4,735 MiB. DiaCraft reported insufficient memory.](docs/Benchmark.svg)](bench/RESULTS.md)
 
-From a fresh launch to a visible response to the first zoom, DrawBlood took
-**0.596 s** and draw.io Desktop took **46.474 s**. Peak resident memory
-was **146.0 MiB** and **4,735 MiB**, respectively. Both opened the same
-[34.2 MB XML diagram](bench/generate.py) on the same Mac.
+We launched each app with the same [34.2 MB diagram](bench/generate.py)
+and pressed **⌘+** as soon as the diagram appeared. DrawBlood showed the
+first blocks in **502 ms**. At **596 ms** the zoom was visible. In draw.io
+Desktop the first zoom appeared at **46.474 s**.
 
-We measured [DrawBlood `4138880`](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59)
-and draw.io Desktop 33.0.9 in 1180 × 760 pt windows. Each value is the
-median of three completed trials. Another draw.io run timed out at 90
-seconds. DrawBlood opens a readable section at 100%. The editor starts
-at 1%. Each tick represents a visible change during the zoom test.
+These are medians of three completed runs of [DrawBlood `4138880`](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59)
+and draw.io Desktop 33.0.9 on one Mac. Another draw.io run timed out at
+90 seconds. Both windows measured 1180 × 760 pt. DrawBlood starts with a
+readable section at 100%. The editor starts at 1%.
 
-[Trial records](bench/results/windows.jsonl) · [Full results and caveats](bench/RESULTS.md) · [Measurement method](bench/README.md#window-measurements)
+[Trial records](bench/results/windows.jsonl) · [Full results](bench/RESULTS.md) · [Repeat the comparison](bench/README.md#window-measurements)
 
 ## Why Blood?
 
-We wanted control over which data survives a page change and how much
-work a zoom step triggers. Blood lets the parser hand compact arrays of
-cells and points directly to the renderer. The same codebase draws the
-window through `pkg/ui` and Metal, without a separate UI widget for each cell.
+**The file contains 199,999 drawable elements. The opening view needs 84.**
 
-**Ten times the file, 1.4 MiB more memory.** We put ten 100,000-block
-pages in one file. Opening the last page of that 342 MB file peaked at
-**115.2 MiB** in the offscreen renderer. A single 34 MB page took **113.8 MiB**.
-[The reader](src/document.blood) indexes page offsets, streams the requested
-page in 64 KiB chunks and releases the previous graph. [See the test](bench/RESULTS.md#one-page-out-of-ten).
+We built DrawBlood around that difference. The [Blood reader](src/document.blood)
+streams one page into arrays of cells and points. Search can reach every
+label on the page. A [tile index](src/viewport.blood) picks out just the
+40 blocks and 44 connectors in view. Blood’s `pkg/ui` sends the drawing
+to Metal. Each block is a record in an array, so it needs no UI widget.
 
-**Draw 84 of 199,999 elements.** At 100% zoom, the opening view needs
-40 blocks and 44 connectors. The [spatial index](src/viewport.blood) picks
-them out before the renderer touches a label. At 500 more positions it
-returned the same ordered IDs as a full scan. Finding them took **5.96 µs**
-with tiles versus **476.60 µs** by scanning, at the median. Both paths
-run in Blood. [Run the experiment](docs/Engine.md#what-the-index-saves).
+We measured the cost of those choices inside DrawBlood. Both versions of
+the reader and both selection algorithms use Blood 0.0.27.
 
-**Keep zoom work small.** At page scale, [the renderer](src/paint.blood)
-uses a tile overview. As you zoom in it brings back individual wires and
-readable labels. One thumbnail serves the navigator. The zoom trace above
-exposed a regression. The first update came quickly, then the viewer went
-quiet for over two seconds. Profiling traced the stall to repeated macOS
-menu commands. [This fix](https://github.com/OthmaneBlial/DrawBlood/commit/6ed2de8669fd4ff24b549596b30d81a8d5260bd3)
-routes zoom keys directly to the viewer. [Profiling notes](bench/PROFILE.md).
+| Experiment | What we measured |
+|---|---|
+| [Stream the compressed page](bench/PROFILE.md#what-changed-in-the-reader) | Peak reader memory fell from **167.3 to 47.5 MiB**. Decoding and building the graph took 197.3 ms, up 1.9 ms. |
+| [Select the visible cells](docs/Engine.md#what-the-index-saves) | The index took **5.50 µs** at the median. Scanning every cell took **463.19 µs**. Both returned the same IDs in the same order at 500 positions. |
+| [Open page 10 of a 342 MB file](bench/RESULTS.md#one-page-out-of-ten) | A single page peaked at **112.1 MiB**. Opening the last of ten pages peaked at **112.6 MiB** in the same offscreen renderer. |
 
-These measurements compare applications with different goals. The
-[controlled test](bench/visibility.blood) shows how much the index saves
-when both implementations use the same language.
+When you zoom out, [the renderer](src/paint.blood) switches to a tile
+overview. Zoom back in and the wires and labels return. Changing pages
+keeps your position and zoom level and frees the previous graph.
 
 ## Quick start
 
