@@ -151,8 +151,9 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Release => s.drag = .None
         .Locate(x, y) => {
             if dense(s.grid, s.camera.view(s.size)) { s.camera.zoom = 1.0 }
-            s.camera.x = x
-            s.camera.y = y
+            let bounds = s.graph.bounds
+            s.camera.x = std.num.clamp(x, bounds.x, bounds.right())
+            s.camera.y = std.num.clamp(y, bounds.y, bounds.bottom())
         }
         .Find => cmds.focus(ui.key("window").child("toolbar").child("find").child("query"))
         .Query(value) => { s.query = move value; s.find() }

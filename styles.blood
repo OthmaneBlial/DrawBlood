@@ -11,6 +11,7 @@ struct Paint {
     fill: ui.Color = ui.Color.from_rgb(0xffffff, 1.0)
     line: ui.Color = ui.Color.from_rgb(0x1e293b, 1.0)
     ink: ui.Color = ui.Color.from_rgb(0x152139, 1.0)
+    overview: ui.Color = ui.Color.from_rgb(0xaeb2b8, 1.0)
     width: f32 = 1.0
     size: f32 = 12.0
     align: ui.TextAlign = .Center
@@ -136,6 +137,7 @@ fn paint_style(s: str) -> Paint {
         }
     }
     if p.shape is .Unknown | .Lane | .Table || (p.upright && !(p.shape is .Line)) { p.partial = true }
+    p.overview = if p.fill.a == 0.0 { p.line } else { p.fill.mix_srgb(p.line, 0.36) }
     p
 }
 

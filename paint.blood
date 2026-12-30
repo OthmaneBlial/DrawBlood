@@ -127,7 +127,7 @@ fn block(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection, selected: bool) 
     } else if p.shape is .Table {
         quad(mut v, r, p.fill, 0.0, p.line.scale_alpha(0.55), w * 0.75)
     } else if r.w < 5.0 || r.h < 5.0 {
-        quad(mut v, r, if p.fill.a > 0.0 { p.fill.mix_srgb(p.line, 0.28) } else { p.line })
+        quad(mut v, r, p.overview)
     } else if (p.shape is .Ellipse) && (r.w - r.h).abs() < 0.1 {
         quad(mut v, r, p.fill, r.h * 0.5, p.line, w)
     } else if p.shape is .Ellipse | .Diamond | .Triangle | .Hexagon {
@@ -194,11 +194,14 @@ fn caption(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection) {
 fn dense(grid: Grid, view: ui.Rect) -> bool {
     if grid.cols == 0 || !intersects(grid.bounds, view) { return false }
     let span = grid.span(view)
-    let count = grid.spanning.len()
+    // The overview represents blocks. Long crossing wires alone must never
+    // switch a sparse viewport to a blank block map.
+    let count: u64 = 0
     for y in span.y..=span.bottom {
         for x in span.x..=span.right {
-            count += grid.tiles[y * grid.cols + x].ids.len()
-            if count > 18000 { return true }
+            let tile = grid.tiles[y * grid.cols + x]
+            if tile.blocks > 0 && intersects(tile.area, view) { count += tile.blocks }
+            if count > 9000 { return true }
         }
     }
     false
@@ -211,10 +214,8 @@ fn overview(mut v: ui.View<Msg>, grid: Grid, g: Graph, t: Projection) {
         for x in area.x..=area.right {
             let tile = grid.tiles[y * grid.cols + x]
             if tile.blocks == 0 || !intersects(tile.area, t.view) { continue }
-            let p = g.paints[tile.style]
-            let ink = if p.fill.a == 0.0 { p.line } else { p.fill.mix_srgb(p.line, 0.36) }
             let r = t.box(tile.area)
-            quad(mut v, r.inset(0.25), ink, 0.5)
+            quad(mut v, r.inset(0.25), g.paints[tile.style].overview, 0.5)
         }
     }
 }

@@ -73,3 +73,14 @@ test "the matches list follows keyboard and pointer selection across the page" {
     assert counted(100000, "block") == "100,000 blocks"
     assert counted(1, "connector") == "1 connector"
 }
+
+test "the navigator clamps clicks in its margins and leaves overview at readable scale" {
+    let area = ui.Rect.new(-50000.0, -200.0, 100000.0, 400.0)
+    let grid = Grid { bounds: area, width: area.w, height: area.h, cols: 1, rows: 1,
+        tiles: [Tile { area, blocks: 10000 }] }
+    let s = Viewer { graph: Graph { bounds: area }, grid: move grid }
+    let _ = on(mut s, .Fit, ui.Cmds.new<Msg>())
+    assert s.camera.zoom < 0.1
+    let _ = on(mut s, .Locate(2400.0, 1000.0), ui.Cmds.new<Msg>())
+    assert s.camera.x == 2400.0 && s.camera.y == 200.0 && s.camera.zoom == 1.0
+}

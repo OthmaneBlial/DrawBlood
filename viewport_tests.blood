@@ -68,3 +68,13 @@ test "external labels remain visible without moving vertices or connector anchor
     assert grid.visible(g, ui.Rect.new(68.0, 0.0, 18.0, 20.0)).len() == 1
     assert g.cells[0].rect.w == 60.0
 }
+
+test "long wires outside the viewport cannot trigger a blank block overview" {
+    let area = ui.Rect.new(0.0, 0.0, 100.0, 100.0)
+    let grid = Grid { bounds: area, width: 100.0, height: 100.0, cols: 1, rows: 1,
+        tiles: [Tile { area }], spanning: Vec.filled<u32>(18001, 0) }
+    assert !dense(grid, area)
+    grid.tiles[0].blocks = 9001
+    assert dense(grid, area)
+    assert !dense(grid, area.offset(150.0, 0.0))
+}
