@@ -64,12 +64,13 @@
         <mxCell id="supply-eta" value="" edge="1" parent="1" source="supply" target="eta" style="endArrow=block;html=1;strokeColor=#66758E;strokeWidth=1.6;fontSize=12;fontColor=#66758E;fontStyle=1;dashed=0;">
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
-        <mxCell id="supply-reserve" value="Stock replenished" edge="1" parent="1" source="supply" target="reserve" style="endArrow=block;html=1;strokeColor=#7561BC;strokeWidth=1.6;fontSize=12;fontColor=#7561BC;fontStyle=1;dashed=1;">
-          <mxGeometry as="geometry" relative="1">
+        <mxCell id="supply-reserve" value="Stock replenished" edge="1" parent="1" source="supply" target="reserve" style="endArrow=block;html=1;strokeColor=#7561BC;strokeWidth=1.6;fontSize=12;fontColor=#7561BC;fontStyle=1;dashed=1;entryX=0.25;entryY=1;">
+          <mxGeometry as="geometry" relative="1" x="-0.30">
             <Array as="points">
               <mxPoint x="277" y="452.5" />
               <mxPoint x="617" y="452.5" />
-              <mxPoint x="617" y="202.5" />
+              <mxPoint x="617" y="264" />
+              <mxPoint x="719.5" y="264" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -186,10 +187,11 @@
         <mxCell id="door-done" value="Yes" edge="1" parent="1" source="door" target="done" style="endArrow=block;html=1;strokeColor=#217865;strokeWidth=1.6;fontSize=12;fontColor=#217865;fontStyle=1;dashed=0;">
           <mxGeometry as="geometry" relative="1" />
         </mxCell>
-        <mxCell id="door-failed" value="No" edge="1" parent="1" source="door" target="failed" style="endArrow=block;html=1;strokeColor=#AC3856;strokeWidth=1.6;fontSize=12;fontColor=#AC3856;fontStyle=1;dashed=0;">
-          <mxGeometry as="geometry" relative="1">
+        <mxCell id="door-failed" value="No" edge="1" parent="1" source="door" target="failed" style="endArrow=block;html=1;strokeColor=#AC3856;strokeWidth=1.6;fontSize=12;fontColor=#AC3856;fontStyle=1;dashed=0;exitX=0.25;exitY=0.75;">
+          <mxGeometry as="geometry" relative="1" x="-0.19">
             <Array as="points">
-              <mxPoint x="620" y="202.5" />
+              <mxPoint x="700" y="295" />
+              <mxPoint x="620" y="295" />
               <mxPoint x="620" y="372.5" />
             </Array>
           </mxGeometry>
