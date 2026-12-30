@@ -34,6 +34,21 @@ led us to handle zoom keys directly in Blood.
 
 [See the timed frames](bench/RESULTS.md#the-frames-we-timed) · [Trial records](bench/results/windows.jsonl) · [Repeat the comparison](bench/README.md#window-measurements)
 
+### When all three apps open the diagram
+
+On a smaller **10,000-block** grid, all three viewers finished every
+trial. Here is what it took to start exploring.
+
+| Viewer | First visible zoom | Peak resident memory | Visible changes in 3 s |
+|---|---:|---:|---:|
+| **DrawBlood** | **1.502 s** | **105.5 MiB** | **60** |
+| DiaCraft | 7.149 s | 777.6 MiB | 59 |
+| draw.io Desktop | 11.567 s | 1,759.0 MiB | 0 |
+
+This series ran separately. Even the smaller grid took longer to open
+in DrawBlood that time. [See the public diagram, timing variation and all
+18 trials](bench/RESULTS.md#where-all-three-opened-the-file).
+
 ## Why Blood?
 
 **The file contains 199,999 drawable elements. The opening view needs 84.**

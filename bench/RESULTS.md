@@ -35,6 +35,37 @@ python3 bench/report.py bench/results/windows*.jsonl
 python3 bench/chart.py > build/Benchmark.svg
 ```
 
+## Where all three opened the file
+
+We tested the first page of [a public draw.io example](#inputs) and a
+10,000-block version of the grid. Each viewer started first, second and
+third once on each input. All 18 trials completed. We checked both frames
+from each run for a diagram and a change of scale.
+
+| Input | Application | Visible | Usable | Peak RSS | Peak footprint | Changes / 3 s | Gap |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Public example | DrawBlood | 592 ms | 733 ms | 102.1 MiB | 40.9 MiB | 60 | 80 ms |
+| Public example | draw.io Desktop | 3,264 ms | 3,404 ms | 751.5 MiB | 467.1 MiB | 60 | 82 ms |
+| Public example | DiaCraft | 4,783 ms | 4,859 ms | 232.6 MiB | 154.6 MiB | 103 | 54 ms |
+| 10k XML | DrawBlood | 1,236 ms | 1,502 ms | 105.5 MiB | 44.6 MiB | 60 | 65 ms |
+| 10k XML | draw.io Desktop | 10,619 ms | 11,567 ms | 1,759.0 MiB | 1,442.1 MiB | 0 | 3,000 ms |
+| 10k XML | DiaCraft | 6,824 ms | 7,149 ms | 777.6 MiB | 694.7 MiB | 59 | 121 ms |
+
+DiaCraft animated the zoom on the public file and showed more steps than
+we sent. Its import notice stayed on screen as the drawing changed scale.
+DrawBlood flagged 31 simplified elements on that page.
+
+DrawBlood took longer to reach the first zoom here on 10k blocks than in
+the separate 100k series. The median time just to attach the capture stream
+to DrawBlood also rose from 602 to 885 ms. The raw results include the
+wait for capture. System load varied. These are separate observations,
+so a difference between the two runs cannot establish a scaling curve.
+
+Zoom commands were scheduled 50 ms apart. They were up to 562 ms late in
+one 10k draw.io run. The three draw.io bursts on this file produced 0, 0
+and 1 detected changes. The meter sampled memory at a nominal 10 ms
+interval with a worst observed gap of 194 ms in these 18 runs.
+
 ## The frames we timed
 
 These are the two frames recorded by the meter in the run with the
