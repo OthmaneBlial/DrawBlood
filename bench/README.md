@@ -48,6 +48,8 @@ build/render build/real/blog/automated-layouts.drawio "$PWD/build/layout.png" 0 
 
 ## DrawBlood zoom profile
 
+[Measured results and memory profiling steps](PROFILE.md)
+
 The same renderer can run two continuous zoom cycles across the center of the
 100k grid. Each cycle takes 120 logarithmic steps from Fit to 100% and 120
 back. The tab-separated columns are frame number, scale and microseconds
