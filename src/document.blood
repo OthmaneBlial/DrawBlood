@@ -155,7 +155,8 @@ fn compressed_page(fd: std.os.Fd, start: u64, size: u64, head: [u8]) -> Graph
     let total: u64 = 0
     let carry: u64 = 0
     let raw = false
-    let read_ahead: u64 = 0
+    let sample_bytes: u64 = 0
+    let sample_cells: u64 = 0
     let reserved = false
     loop {
         if cursor == data.len() && read < size {
@@ -180,7 +181,6 @@ fn compressed_page(fd: std.os.Fd, start: u64, size: u64, head: [u8]) -> Graph
         let n = carry + written
         if total == written {
             raw = bytes[..n].trim_ascii_start().starts_with("<")
-            read_ahead = consumed
         }
         let end = n
         if !last && !raw {
@@ -191,14 +191,21 @@ fn compressed_page(fd: std.os.Fd, start: u64, size: u64, head: [u8]) -> Graph
             std.enc.percent_decode_into(bytes[..end], mut text) catch { _ => fail .Compression }
         }
         let chunk = if raw { bytes[..count] } else { text[..count] }
-        // Measure the rate after libcompression has filled its read-ahead buffer.
-        if !reserved && total >= 8 * XML_CHUNK && consumed > read_ahead && !last {
-            let estimate = p.builder.g.cells.len() * (size * 3 / 4) / (consumed - read_ahead)
-            p.builder.reserve(estimate)
-            reserved = true
-        }
         p.feed(chunk, last)?
         if last { break }
+        // A drained input chunk may leave libcompression's read-ahead buffer
+        // only partly full. Measure the cell rate between two full buffers.
+        if !reserved && cursor < data.len() {
+            let cells = p.builder.g.cells.len()
+            if sample_bytes == 0 {
+                sample_bytes = consumed
+                sample_cells = cells
+            } else if total >= 8 * XML_CHUNK && consumed > sample_bytes && cells > sample_cells {
+                let estimate = (cells - sample_cells) * (size * 3 / 4) / (consumed - sample_bytes)
+                p.builder.reserve(estimate)
+                reserved = true
+            }
+        }
         carry = n - end
         for i in 0u64..carry { bytes[i] = bytes[end + i] }
     }
