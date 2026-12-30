@@ -83,7 +83,27 @@ def check_route(key, cell, terminals, points, origin, counts):
     counts["visible routes"] += 1
 
 
-def verify(path, inspector="build/inspect"):
+def check_grid(record, index):
+    """Derive each expected block and the two boundary points of its incoming arrow."""
+    row, step = divmod(index, 400)
+    column = 399 - step if row % 2 else step
+    x, y = 32 + column * 180, 32 + row * 80
+    if record[2] == "vertex":
+        if record[:2] != [f"v{index}", f"Node {index:06d}"] or not close(record[3:7], [x, y, 132, 44]):
+            raise AssertionError(("grid block", index, record))
+        return
+    if step == 0:  # Down to the next row.
+        ends = ([x + 66, y - 36], [x + 66, y])
+    elif row % 2:  # Right to left.
+        ends = ([x + 180, y + 22], [x + 132, y + 22])
+    else:
+        ends = ([x - 48, y + 22], [x, y + 22])
+    if (len(record) != 8 or record[:5] != [f"e{index}", "", "edge", f"v{index - 1}", f"v{index}"]
+            or len(record[7]) != 2 or not all(close(p, q) for p, q in zip(record[7], ends))):
+        raise AssertionError(("grid arrow", index, record))
+
+
+def verify(path, inspector="build/inspect", grid_count=None):
     counts = Counter()
     with subprocess.Popen([inspector, "--cells", path], stdout=subprocess.PIPE) as proc:
         for page in pages(path):
@@ -153,6 +173,8 @@ def verify(path, inspector="build/inspect"):
                 if cell.get("edge") != "1" and cell.get("vertex") != "1":
                     continue
                 actual = json.loads(proc.stdout.readline())
+                if grid_count is not None:
+                    check_grid(actual, counts["edges"] + 1 if cell.get("edge") == "1" else counts["vertices"])
                 if "html=1" in cell.get("style", "").split(";") and any(c in text for c in "<&"):
                     parser = Label()
                     parser.feed(text)
@@ -186,6 +208,10 @@ def verify(path, inspector="build/inspect"):
                     counts["vertices"] += 1
         if proc.stdout.read(1) or proc.wait() or not counts["pages"]:
             raise AssertionError("Unexpected output, no pages or inspector failure")
+    if grid_count is not None:
+        if (counts["pages"], counts["vertices"], counts["visible routes"]) != (1, grid_count, grid_count - 1):
+            raise AssertionError(("grid size", grid_count, counts))
+        counts["checked arrow endpoints"] = 2 * counts["visible routes"]
     return counts
 
 
@@ -193,6 +219,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--inspector", default="build/inspect")
+    parser.add_argument("--grid-count", type=int, help="Also check the generator's geometry and arrow endpoints")
     args = parser.parse_args()
     for path in args.files:
-        print(f"{path} matched {dict(verify(path, args.inspector))}")
+        print(f"{path} matched {dict(verify(path, args.inspector, args.grid_count))}")

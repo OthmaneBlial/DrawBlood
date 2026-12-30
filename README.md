@@ -120,8 +120,8 @@ search for **Node 099999** to jump to the last block.
 - **Documents** — Local UTF-8 `.drawio` and diagram `.xml` files, including
   compressed pages, inline or escaped XML, CDATA and standalone `mxGraphModel`.
 - **Shapes** — Boxes, ellipses, diamonds, triangles, hexagons, lines, nested
-  groups and text. Local and inherited label fields are searchable. Connectors support ports, waypoints, detached endpoints,
-  dashes and common arrowheads.
+  groups and text. Local and inherited label fields are searchable. Connectors
+  support ports, waypoints, detached endpoints, dashes and common arrowheads.
 - **Rendering notes** — Click the amber count to locate simplified elements.
   Custom stencils and images can become placeholders. Rich labels become plain
   text. Fonts, automatic routes, tables and swimlanes may differ from draw.io.
@@ -136,6 +136,10 @@ not edit diagrams, fetch remote images or import embedded PNG or PDF diagrams.
 An independent XML reader compared the Blood model with both 100,000-block
 files and [158 public diagrams](bench/README.md#input-and-model-checks) across
 344 pages. It checked text, IDs, positions and connections, including 2,139
-waypoints, 1,512 detached ends and 327 label substitutions. One real connector referenced a missing
-source. DrawBlood flagged it. Automatic routing and styling can still differ
-visually from draw.io.
+waypoints, 1,512 detached ends and 327 label substitutions. DrawBlood flagged
+the one connector that referenced a missing source. On each large grid
+we also checked that all 199,998 arrow endpoints met the correct block edges.
+
+All 344 pages rendered to PNG. [See the counts and rendering notes by
+page](bench/results/corpus.csv). The model checks cover diagram data.
+Automatic routing and styling can still differ visually from draw.io.

@@ -36,7 +36,8 @@ jobs:
           blood build --frozen --release drawblood.inspect.main -o build/inspect
           python3 bench/generate.py build/grid.drawio
           python3 bench/generate.py build/grid-z.drawio --compressed
-          python3 bench/verify.py build/grid.drawio build/grid-z.drawio examples/Dispatch.drawio
+          python3 bench/verify.py --grid-count 100000 build/grid.drawio build/grid-z.drawio
+          python3 bench/verify.py examples/Dispatch.drawio
       - name: Compare tile queries with a full scan across the 100k page
         run: |
           blood build --frozen --release drawblood.visibility.main -o build/visibility

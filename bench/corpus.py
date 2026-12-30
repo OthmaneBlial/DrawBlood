@@ -1,5 +1,7 @@
 """Reproduce the external corpus without committing third-party diagrams."""
+import argparse
 from collections import Counter
+import csv
 from pathlib import Path
 import subprocess
 import tarfile
@@ -28,7 +30,28 @@ def fetch():
     return files
 
 
+def render(rows):
+    folder = Path("build/corpus-frames")
+    folder.mkdir(exist_ok=True)
+    with Path("build/corpus.csv").open("w", newline="") as stream:
+        log = csv.writer(stream, lineterminator="\n")
+        log.writerow(["frame", "source", "page", "visible_blocks", "visible_connectors", "rendering_notes"])
+        for index, row in enumerate(rows):
+            path, page, blocks, wires, notes, _ = row.split("\t")
+            output = folder / f"{index:03}.png"
+            subprocess.run(["build/render", path, output.resolve(), str(int(page) - 1), "1180", "760"],
+                           timeout=30, check=True)
+            with output.open("rb") as png:
+                if png.read(8) != b"\x89PNG\r\n\x1a\n":
+                    raise ValueError(f"No rendered image for {path}, page {page}")
+            log.writerow([output.name, Path(path).relative_to("build/real"), page, blocks, wires, notes])
+    print(f"Rendered {len(rows)} pages in {folder}, counts in build/corpus.csv")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--render", action="store_true", help="Render every page in a fresh Metal process")
+    args = parser.parse_args()
     files = fetch()
     result = subprocess.check_output(["build/inspect", *files])
     Path("build/all.tsv").write_bytes(result)
@@ -42,3 +65,5 @@ if __name__ == "__main__":
         except Exception as error:
             raise AssertionError(f"Mismatch in {path}") from error
     print(f"Matched {dict(total)}")
+    if args.render:
+        render(result.decode().splitlines())

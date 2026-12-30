@@ -13,7 +13,9 @@ blood build --frozen --release drawblood.inspect.main -o build/inspect
 python3 bench/generate.py build/grid-10k.drawio --count 10000
 python3 bench/generate.py build/grid.drawio
 python3 bench/generate.py build/grid-z.drawio --compressed
-python3 bench/verify.py build/grid.drawio build/grid-z.drawio examples/Dispatch.drawio
+python3 bench/verify.py --grid-count 100000 build/grid.drawio build/grid-z.drawio
+python3 bench/verify.py --grid-count 10000 build/grid-10k.drawio
+python3 bench/verify.py examples/Dispatch.drawio
 python3 bench/corpus.py
 ```
 
@@ -22,6 +24,21 @@ along a single serpentine path. Each block has a distinct label. The plain
 file is 34,184,279 bytes, SHA-256
 `28d9f46b32bd4b636521ae0a826479c4034616546f9361edd4d30ccdb1ab089b`.
 Compressed byte counts can vary with zlib.
+
+The `--grid-count` check also derives the expected geometry directly from
+the grid specification. It checks every block ID, name and rectangle,
+then verifies that each arrow actually starts and ends on the facing
+boundaries of consecutive blocks. This includes all 249 turns between
+rows and all 199,998 endpoints in each large file.
+
+To navigate the grid yourself, run
+
+```sh
+open -a "$PWD/build/DrawBlood.app" "$PWD/build/grid.drawio"
+```
+
+Press ⌘0 to see the entire grid. Double-click to read a region, or use
+⌘F to find `Node 099999` and follow the last incoming arrow.
 
 The verifier uses Python's XML reader and raw DEFLATE decoder independently
 of Blood. It compares page boundaries, IDs, plain label text, parent IDs,
@@ -48,6 +65,21 @@ the app (zero-based page number, width and height in points).
 blood build --frozen --release drawblood.render.main -o build/render
 build/render build/real/blog/automated-layouts.drawio "$PWD/build/layout.png" 0 1180 760
 ```
+
+To render all 344 pages after the model checks, use the following commands
+instead of the plain `corpus.py` invocation. Allow about 100 MiB for PNGs.
+
+```sh
+python3 bench/corpus.py --render
+cmp build/corpus.csv bench/results/corpus.csv
+```
+
+The [per-page log](results/corpus.csv) maps the frame names in
+`build/corpus-frames/` to their source files and one-based page numbers.
+It counts visible blocks, visible connectors and cells with rendering
+notes. A note can indicate a substituted font, simplified markup, a
+missing reference or a placeholder. The command checks for a successful
+image export. It does not compare the image to a draw.io screenshot.
 
 ## On-demand loading
 
