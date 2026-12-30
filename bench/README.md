@@ -185,6 +185,14 @@ mkdir -p "$HOME/Library/Caches/DrawBlood/bench"
 python3 bench/measure.py
 ```
 
+To cover the compressed grid and reproduce the extended draw.io timeout
+used for the large files, run
+
+```sh
+python3 bench/measure.py --apps drawblood diacraft --files compressed
+python3 bench/measure.py --apps drawio --files large compressed --extended
+```
+
 Each run writes JSON Lines and two PNGs per completed trial in a new
 `build/trials-*` directory. Inspect each pair for a visible diagram and a
 changed scale. The detector is specific to these light, colored fixtures.

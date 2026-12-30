@@ -18,6 +18,8 @@ to 911 ms. All three bursts produced 60 visible changes.
 | draw.io Desktop | XML | 3/4 | 42,987 ms | 46,474 ms | 4,735.0 MiB | 6,890.1 MiB | 0 | 3,000 ms |
 | DiaCraft | XML | 0/2 | Memory error | — | — | — | — | — |
 | DrawBlood | Compressed | 3/3 | 980 ms | 1,188 ms | 141.5 MiB | 80.4 MiB | 60 | 68 ms |
+| draw.io Desktop | Compressed | 1/2 | 44,277 ms | 47,414 ms | 4,919.2 MiB | 6,942.1 MiB | 0 | 3,000 ms |
+| DiaCraft | Compressed | 0/2 | Memory error on retry | — | — | — | — | — |
 
 The ratio in the README is 46,474 / 883. The RSS reduction is
 1 − (DrawBlood peak / draw.io Desktop peak). The two medians use the
@@ -27,6 +29,13 @@ sessions on the same Mac. The editor trials ran earlier in the day. The
 DrawBlood trials ran after the keyboard fix. The compressed input was more
 variable, with zoom responses of 978, 1,188 and 2,225 ms. All three count
 toward the median.
+
+The compressed draw.io Desktop entry is **one completed run**. The second
+run crossed the meter's 5 GiB RSS cutoff after 27.577 s, before a diagram
+was detected. We stopped the series at that point. The first DiaCraft
+capture ended after 13.950 s with a capture error. On retry, we observed
+a message reporting insufficient memory to open `grid-z.drawio`. No timing
+or memory ratio uses these incomplete attempts.
 
 [Raw trials](results/windows.jsonl) · [Initial DrawBlood build](results/windows-baseline.jsonl)
 
@@ -141,8 +150,8 @@ samples in that throttle.
 
 The first check after the fix is a single observation. The other rows give
 medians. [Four interrupted probes](results/interrupted.jsonl) lost the
-foreground during calibration and follow-up checks. They are excluded
-from both rows.
+foreground during calibration and follow-up checks. We excluded them
+from the table.
 
 ## Inputs
 
