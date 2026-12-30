@@ -56,7 +56,10 @@ in `build/switch.drawio`. The last page is deliberately corrupt.
 
 ```sh
 blood build --frozen --release drawblood.pages.main -o build/pages
-python3 bench/pages.py
+for run in 1 2 3; do python3 bench/pages.py; done
+shasum -a 256 build/switch.drawio > build/book.sha256
+/usr/bin/time -l build/pages build/switch.drawio 100
+shasum -c build/book.sha256
 ```
 
 Each pass visits Dispatch page 1, the plain grid, the compressed grid, the
@@ -66,6 +69,8 @@ The broken page must clear the old graph, index, search results and thumbnail.
 The next valid page must open. The script compares a fresh process doing five
 loads to a fresh process doing fifty, measuring peak RSS with macOS
 `/usr/bin/time -l`. It also checks the document hash after each run.
+The last commands repeat the cycle 100 times in one fresh process.
+[See the peaks for 5, 50 and 500 page loads](RESULTS.md#does-memory-grow-as-you-change-pages).
 
 ## DrawBlood zoom profile
 

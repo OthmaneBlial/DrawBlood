@@ -1,0 +1,9 @@
+5 page loads and frames, peak RSS 89.3 MiB, file unchanged
+50 page loads and frames, peak RSS 98.3 MiB, file unchanged
+5 page loads and frames, peak RSS 89.0 MiB, file unchanged
+50 page loads and frames, peak RSS 98.0 MiB, file unchanged
+5 page loads and frames, peak RSS 89.1 MiB, file unchanged
+50 page loads and frames, peak RSS 98.2 MiB, file unchanged
+500 page loads and frames
+           103596032  maximum resident set size
+            97157888  peak memory footprint

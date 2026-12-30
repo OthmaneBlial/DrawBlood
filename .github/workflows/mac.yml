@@ -42,3 +42,8 @@ jobs:
           blood build --frozen --release drawblood.visibility.main -o build/visibility
           build/visibility build/grid.drawio > build/visibility.tsv
           python3 bench/report.py build/visibility.tsv
+      - name: Check that the README chart matches the recorded measurements
+        run: |
+          python3 bench/report.py bench/results/*.jsonl bench/results/*.tsv
+          python3 bench/chart.py > build/Benchmark.svg
+          cmp build/Benchmark.svg docs/Benchmark.svg

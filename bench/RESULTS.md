@@ -79,6 +79,26 @@ keeps the menu actions and lets the Blood event loop handle the keys.
 | `grid.drawio` | 100,000 | 99,999 | Generated XML |
 | `grid-z.drawio` | 100,000 | 99,999 | Same model, compressed |
 
+## Does memory grow as you change pages?
+
+We ran the [page-switching test](README.md#page-switching) on
+[`9e3028a`](https://github.com/OthmaneBlial/DrawBlood/commit/9e3028ab60ed6fb4dafde2ae545bc61fa5e9f4f6).
+Every five page loads included both versions of the large grid, a broken
+page and a return to the small diagram. Search stayed active. The app
+presented each frame to an offscreen Metal surface. These peaks belong to a
+separate test process, so compare them only within this table.
+
+| Page loads | 100k page visits | Process runs | Peak RSS |
+|---:|---:|---:|---:|
+| 5 | 2 | 3 | 89.1 MiB |
+| 50 | 20 | 3 | 98.2 MiB |
+| 500 | 200 | 1 | 98.8 MiB |
+
+[All seven observations](results/pages.txt). The short tests use medians.
+The long run included a `vmmap` snapshot. The file hash remained unchanged.
+The viewer keeps a camera position for each visited page and one active
+model. This experiment covers repeated visits to the same six-page book.
+
 ## Interpreting incomplete runs
 
 The first 90-second attempt to open `grid.drawio` in draw.io Desktop timed
