@@ -57,3 +57,14 @@ test "invalid XML, duplicate IDs, invalid numbers and recursive parents do not r
     let g = parse(r#"<mxGraphModel><root><mxCell id="x" parent="x"/></root></mxGraphModel>"#)?
     assert (try layout(mut g)) is .Err(.Geometry)
 }
+
+test "auto-sized lane titles follow their children while XML geometry stays intact" {
+    let g = parse(r#"<mxGraphModel><root>
+        <mxCell id="lane" vertex="1" value="Queue" style="swimlane;"><mxGeometry/></mxCell>
+        <mxCell id="child" vertex="1" parent="lane"><mxGeometry x="412" y="-80" width="100" height="50"/></mxCell>
+    </root></mxGraphModel>"#)?
+    layout(mut g)?
+    assert g.cells[0].rect.w == 0.0 && g.cells[1].rect.x == 412.0
+    assert g.cells[0].area.x == 396.0 && g.cells[0].area.y == -122.0
+    assert g.bounds.w == 132.0
+}

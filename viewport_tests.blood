@@ -4,9 +4,9 @@ test "tile queries agree with a linear scan across borders, long edges and hidde
     let g = Graph { paints: [Paint {}], bounds: ui.Rect.new(-570.0, -841.0, 7200.0, 6010.0) }
     for i in 0u64..1000u64 {
         let r = ui.Rect.new((i * 193 % 7000).to_f32() - 570.0, (i * 103 % 5900).to_f32() - 841.0, 196.0, 106.0)
-        g.cells.push(Cell { rect: r, kind: .Vertex, hidden: i % 23 == 0 })
+        g.cells.push(Cell { rect: r, area: r, kind: .Vertex, hidden: i % 23 == 0 })
     }
-    g.cells.push(Cell { rect: g.bounds, kind: .Edge })
+    g.cells.push(Cell { rect: g.bounds, area: g.bounds, kind: .Edge })
     let index = index_graph(g)
     assert index.spanning.len() == 1
     for i in 0u64..80u64 {

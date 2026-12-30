@@ -110,7 +110,7 @@ fn index_graph(g: Graph) -> Grid {
     for i in 0u64..g.cells.len() {
         let c = g.cells[i]
         if c.hidden || c.kind is .Layer { continue }
-        let area = grid.span(coverage(c, g.paints[c.style]))
+        let area = grid.span(c.area)
         // Long connectors and containers get one entry instead of one per crossed tile.
         if (area.right - area.x + 1) * (area.bottom - area.y + 1) > 8 {
             grid.spanning.push(i.to_u32())
@@ -129,13 +129,13 @@ fn Grid.visible(grid: Grid, g: Graph, view: ui.Rect) -> Vec<u32> {
     let area = grid.span(view)
     for id in grid.spanning {
         let c = g.cells[id.to_u64()]
-        if intersects(coverage(c, g.paints[c.style]), view) { ids.push(id) }
+        if intersects(c.area, view) { ids.push(id) }
     }
     for y in area.y..=area.bottom {
         for x in area.x..=area.right {
             for id in grid.tiles[y * grid.cols + x].ids {
                 let c = g.cells[id.to_u64()]
-                let box = coverage(c, g.paints[c.style])
+                let box = c.area
                 if !intersects(box, view) { continue }
                 // Emit once at the top-left tile shared by the cell and viewport.
                 if x > area.x && x > grid.col(box.x) { continue }

@@ -142,14 +142,36 @@ fn layout(mut g: Graph) fails { Problem } {
     let raw = std.mem.take(mut g.points)
     g.points.reserve(raw.len())
     let states = Vec.filled<u8>(g.cells.len(), 0)
+    let infer = false
     for i in 0u64..g.cells.len() {
         resolve(mut g, raw, mut states, i, 0)?
-        if g.cells[i].kind is .Layer { continue }
-        if g.cells[i].partial { g.partial += 1 }
-        if g.cells[i].hidden { continue }
-        let r = coverage(g.cells[i], g.paints[g.cells[i].style])
-        g.bounds = if g.blocks + g.edges == 0 { r } else { union(g.bounds, r) }
-        if g.cells[i].kind is .Edge { g.edges += 1 } else { g.blocks += 1 }
+        let p = g.paints[g.cells[i].style]
+        g.cells[i].area = coverage(g.cells[i], p)
+        if p.shape is .Lane && g.cells[i].rect.w == 0.0 { infer = true }
+    }
+    // Some draw.io layouts leave every swimlane at (0,0) with no dimensions.
+    // Infer only its display frame, preserving the original child coordinates.
+    if infer {
+        let spans = Map.new<u64, ui.Rect>()
+        for c in g.cells {
+            let i = c.parent
+            if c.hidden || i == NONE || g.cells[i].rect.w != 0.0 || !(g.paints[g.cells[i].style].shape is .Lane) { continue }
+            let r = spans.lookup(i) ?? c.area
+            spans.insert(i, union(r, c.area))
+        }
+        for i in spans.keys_view() {
+            if spans.lookup(i) is .Some(bounds) {
+                let r = bounds.inset(-16.0)
+                g.cells[i].area = ui.Rect.new(r.x, r.y - 26.0, r.w, r.h + 26.0)
+            }
+        }
+    }
+    for c in g.cells {
+        if c.kind is .Layer { continue }
+        if c.partial { g.partial += 1 }
+        if c.hidden { continue }
+        g.bounds = if g.blocks + g.edges == 0 { c.area } else { union(g.bounds, c.area) }
+        if c.kind is .Edge { g.edges += 1 } else { g.blocks += 1 }
     }
 }
 

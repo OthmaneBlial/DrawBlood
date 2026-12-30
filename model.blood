@@ -15,6 +15,7 @@ struct Cell {
     target: u64 = NONE
     style: u64 = 0
     rect: ui.Rect = ui.Rect.zero()
+    area: ui.Rect = ui.Rect.zero()
     offset: ui.canvas.Pt = ui.canvas.Pt.new(0.0, 0.0)
     first: u64 = 0
     last: u64 = 0
