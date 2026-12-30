@@ -20,7 +20,7 @@ static NSMutableArray *changes;
 static NSString *output;
 static NSDictionary *bounds;
 static const int steps = 60, interval = 50;
-static BOOL finished;
+static BOOL finished, extended;
 
 // Resident pages can be shared. Also record the kernel's physical footprint charge.
 struct Memory { uint64_t rss, footprint; int count; };
@@ -83,7 +83,7 @@ static void measureMemory(void) {
     peakFootprint = MAX(peakFootprint, m.footprint);
     maxInterval = MAX(maxInterval, (int)lround(t - lastSample));
     lastSample = t;
-    if (peakRSS >= 5ULL * 1024 * 1024 * 1024)
+    if (peakRSS >= (5ULL << 30) || peakFootprint >= (8ULL << 30))
         dispatch_async(dispatch_get_main_queue(), ^{ finish(@"memory_limit"); });
 }
 
@@ -97,7 +97,7 @@ static void tick(void) {
     if (finished) return;
     if (!task.running) { finish(@"exited"); return; }
     double t = now() - start;
-    if (!first && t >= 90000) { finish(@"open_timeout"); return; }
+    if (!first && t >= (extended ? 300000 : 90000)) { finish(@"open_timeout"); return; }
     static double nextCheck;
     if (!named && windowID && t >= nextCheck) { named = showingFile(); nextCheck = t + 30; }
     if (named && !raised) {
@@ -110,7 +110,7 @@ static void tick(void) {
         });
     }
     if (first && !probe) { probe = now() - start; zoom(YES); }
-    if (probe && !response && t - probe > 15000) { finish(@"zoom_timeout"); return; }
+    if (probe && !response && t - probe > (extended ? 60000 : 15000)) { finish(@"zoom_timeout"); return; }
     if (!response || t < response + 650) return;
     if (!burst) burst = t;
     if (sent < steps && t >= burst + sent * interval) {
@@ -248,6 +248,7 @@ int main(int argc, char **argv) {
         }
         NSArray *args = NSProcessInfo.processInfo.arguments;
         output = NSProcessInfo.processInfo.environment[@"SNAPSHOT"];
+        extended = [NSProcessInfo.processInfo.environment[@"EXTENDED"] boolValue];
         changes = [NSMutableArray new];
         task = [NSTask new];
         task.executableURL = [NSURL fileURLWithPath:args[1]];

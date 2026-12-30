@@ -1,7 +1,9 @@
 # Reproduce the checks
 
 Run from the repository root on Apple Silicon with Python 3.10+, Xcode Command
-Line Tools and the pinned Blood toolchain. All generated files go in `build/`.
+Line Tools and the pinned Blood toolchain. Generated inputs and results go in `build/`.
+External applications and the Electron profile live under
+`~/Library/Caches/DrawBlood/bench` so symlinks stay outside the Blood package.
 
 ## Input and model checks
 
@@ -59,10 +61,10 @@ instructions and launch each app once before recording. The runner uses a
 separate draw.io profile. DiaCraft may record these fixtures in its recent files.
 
 ```sh
-mkdir -p build/tools
+mkdir -p "$HOME/Library/Caches/DrawBlood/bench"
 (
   set -e
-  cd build/tools
+  cd "$HOME/Library/Caches/DrawBlood/bench"
   gh release download v33.0.9 -R jgraph/drawio-desktop -p draw.io-arm64-33.0.9.zip
   gh release download v0.3.0 -R intergrado/diacraft -p diacraft-0.3.0-macos-arm64.zip
   echo '09e43392c2b9a52577babdb4da5ff8ff73d2ca61a663cbd08894a8ef2a776eda  draw.io-arm64-33.0.9.zip' | shasum -a 256 -c -
@@ -101,7 +103,8 @@ is left warm. No project application has a special benchmark rendering mode.
   of 36 or more. An animated step can yield several changes. A stalled app
   can coalesce steps. This measures visible updates during the same input,
   not GPU throughput. The default opening scale and zoom factors vary by app.
-- A trial stops at 5 GiB sampled tree RSS, 90 seconds without a diagram or
-  15 seconds without a first zoom response. Further trials of that app on that
+- A trial stops at 5 GiB sampled tree RSS, 8 GiB physical footprint, 90 seconds
+  without a diagram or 15 seconds without a first zoom response. To investigate
+  a timeout, rerun with `--extended` for 300 and 60 seconds respectively. Further trials of that app on that
   input are skipped. Report these as censored observations. A stopped run
   provides no completed peak or zoom rate.

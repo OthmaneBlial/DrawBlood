@@ -7,10 +7,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+# Keep Electron framework and profile symlinks out of Blood's package scanner.
+TOOLS = Path.home() / "Library/Caches/DrawBlood/bench"
 APPS = {
     "drawblood": Path("build/DrawBlood.app"),
-    "drawio": Path("build/tools/draw.io-33.0.9/draw.io.app"),
-    "diacraft": Path("build/tools/diacraft-0.3.0-macos-arm64/DiaCraft.app"),
+    "drawio": TOOLS / "draw.io-33.0.9/draw.io.app",
+    "diacraft": TOOLS / "diacraft-0.3.0-macos-arm64/DiaCraft.app",
 }
 FILES = {
     "real": Path("build/real/blog/automated-layouts.drawio"),
@@ -20,20 +22,20 @@ FILES = {
 }
 
 
-def trial(app, source, output):
+def trial(app, source, output, extended):
     bundle = APPS[app]
     exe = (bundle / "Contents" / "MacOS" / bundle.stem).resolve(strict=True)
     if subprocess.run(["pgrep", "-x", exe.name], stdout=subprocess.DEVNULL).returncode == 0:
         raise RuntimeError(f"Close the existing {exe.name} instance before measuring")
     command = ["build/meter", exe, source.resolve(strict=True)]
     if app == "drawio":
-        profile = Path("build/meter-profile").resolve()
+        profile = TOOLS / "meter-profile"
         profile.mkdir(exist_ok=True)
         config = profile / "config.json"
         if not config.exists():
             config.write_text('{"dontCheckUpdates":true}\n')
         command.append(f"--user-data-dir={profile}")
-    env = dict(os.environ, SNAPSHOT=str(output))
+    env = dict(os.environ, SNAPSHOT=str(output), EXTENDED=str(int(extended)))
     result = json.loads(subprocess.check_output(command, env=env))
     if result["status"] == "ok":
         assert 0 < result["first_ms"] <= result["probe_ms"] <= result["response_ms"]
@@ -48,6 +50,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apps", nargs="+", choices=APPS, default=list(APPS))
     parser.add_argument("--files", nargs="+", choices=FILES, default=["real", "medium", "large"])
+    parser.add_argument("--extended", action="store_true", help="Allow 300 s to open and 60 s for a zoom response")
     parser.add_argument("--trials", type=int, default=3)
     args = parser.parse_args()
     if args.trials < 1:
@@ -66,8 +69,8 @@ if __name__ == "__main__":
                 for name in args.apps[k:] + args.apps[:k]:
                     if name in stopped:
                         continue
-                    data = trial(name, path, folder / f"{key}-{name}-{i+1}")
-                    data.update(trial=i + 1, sha256=digest)
+                    data = trial(name, path, folder / f"{key}-{name}-{i+1}", args.extended)
+                    data.update(trial=i + 1, sha256=digest, extended=args.extended)
                     print(json.dumps(data, separators=(",", ":")), file=log, flush=True)
                     print(f"{key} {name} #{i+1} {data['status']} {data['first_ms']} ms "
                           f"{data['peak_rss']/2**20:.1f} MiB {len(data['changes_ms'])} changes", flush=True)
