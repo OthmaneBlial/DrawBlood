@@ -4,6 +4,16 @@ fn ref(g: drawblood.Graph, i: u64) -> str {
     if i == drawblood.NONE { "null" } else { std.json.encode(g.cells[i].id) }
 }
 
+fn route(mut out: std.bytes.Bytes, g: drawblood.Graph, edge: drawblood.Cell) {
+    out.push_str(",[")
+    for j in edge.first..=edge.last {
+        if j > edge.first { out.push_str(",") }
+        let pt = g.points[j]
+        out.push_str("[${pt.x},${pt.y}]")
+    }
+    out.push_str("]")
+}
+
 fn dump(g: drawblood.Graph) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let out = std.bytes.Bytes.with_capacity(65536)
     for c in g.cells {
@@ -14,20 +24,13 @@ fn dump(g: drawblood.Graph) needs { std.sys.Stdio } fails { std.sys.IoError } {
         out.push_str(",")
         std.json.push_str(mut out, c.label)
         if c.kind is .Edge {
-            out.push_str(",\"edge\",${ref(g, c.source)},${ref(g, c.target)},${c.partial}")
+            out.push_str(",\"edge\",${ref(g, c.source)},${ref(g, c.target)},${c.partial},${ref(g, c.parent)}")
+            if !c.hidden { route(mut out, g, c) }
         } else {
             out.push_str(",\"vertex\",${r.x},${r.y},${r.w},${r.h},${ref(g, c.parent)}")
             if c.relative && c.parent != drawblood.NONE {
                 let edge = g.cells[c.parent]
-                if edge.kind is .Edge && !edge.hidden {
-                    out.push_str(",[")
-                    for j in edge.first..=edge.last {
-                        if j > edge.first { out.push_str(",") }
-                        let pt = g.points[j]
-                        out.push_str("[${pt.x},${pt.y}]")
-                    }
-                    out.push_str("]")
-                }
+                if edge.kind is .Edge && !edge.hidden { route(mut out, g, edge) }
             }
         }
         out.push_str("]\n")
@@ -56,7 +59,10 @@ pub fn main() -> u8 fails { std.sys.IoError } {
                     continue
                 } }
                 let us = (std.perf.now_ns() - t) / 1000
-                if cells { dump(g)? }
+                if cells {
+                    std.sys.Stdio.write_out("[\"page\",${i + 1}]\n")?
+                    dump(g)?
+                }
                 else {
                     std.sys.Stdio.write_out("$path\t${i + 1}\t${g.blocks}\t${g.edges}\t${g.partial}\t$us\n")?
                 }

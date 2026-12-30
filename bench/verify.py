@@ -14,11 +14,20 @@ import zlib
 
 
 def pages(path):
-    for diagram in ET.parse(path).findall("diagram"):
+    root = ET.parse(path).getroot()
+    if root.tag == "mxGraphModel":
+        yield root.find("root")
+        return
+    for diagram in root.findall("diagram"):
         model = diagram.find("mxGraphModel")
         if model is None:
-            raw = zlib.decompress(base64.b64decode(diagram.text), -15)
-            model = ET.fromstring(unquote(raw.decode()))
+            data = diagram.text.strip()
+            if not data.startswith("<"):
+                encoded = "".join(data.split())
+                data = zlib.decompress(base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=True), -15).decode()
+                if not data.lstrip().startswith("<"):
+                    data = unquote(data)
+            model = ET.fromstring(data)
         yield model.find("root")
 
 
@@ -47,15 +56,59 @@ def on_path(points, x, y):
     return points[-1]
 
 
+def close(actual, expected):
+    return all(math.isclose(a, b, abs_tol=0.001) for a, b in zip(actual, expected, strict=True))
+
+
+def check_route(key, cell, terminals, points, origin, counts):
+    if len(points) < 2:
+        raise AssertionError((key, "empty route"))
+
+    def absolute(point):
+        return [origin[i] + float(point.get(k, 0)) for i, k in enumerate(("x", "y"))]
+
+    bends = cell.findall("mxGeometry/Array[@as='points']/mxPoint")
+    if bends:
+        if not all(close(pt, absolute(bend)) for pt, bend in zip(points[1:-1], bends, strict=True)):
+            raise AssertionError((key, "waypoints", points))
+        counts["waypoints"] += len(bends)
+    for terminal, name, actual in zip(terminals, ("sourcePoint", "targetPoint"), (points[0], points[-1])):
+        if terminal is not None:
+            continue
+        point = cell.find(f"mxGeometry/mxPoint[@as='{name}']")
+        if point is None or not close(actual, absolute(point)):
+            raise AssertionError((key, name, actual))
+        counts["free ends"] += 1
+    counts["visible routes"] += 1
+
+
 def verify(path, inspector="build/inspect"):
     counts = Counter()
     with subprocess.Popen([inspector, "--cells", path], stdout=subprocess.PIPE) as proc:
         for page in pages(path):
             counts["pages"] += 1
+            if json.loads(proc.stdout.readline()) != ["page", counts["pages"]]:
+                raise AssertionError(("page boundary", counts["pages"]))
             nodes = {}
             for obj in page:
                 cell = obj if obj.tag == "mxCell" else obj.find("mxCell")
                 nodes[obj.get("id", cell.get("id"))] = cell, obj.get("label", cell.get("value", ""))
+
+            def visible(cell):
+                if cell.get("visible") == "0":
+                    return False
+                parent = nodes.get(cell.get("parent"))
+                if parent and (parent[0].get("collapsed") == "1" or not visible(parent[0])):
+                    return False
+                if cell.get("edge") == "1":
+                    for side in ("source", "target"):
+                        terminal = nodes.get(cell.get(side))
+                        if terminal:
+                            if not visible(terminal[0]):
+                                return False
+                        elif cell.find(f"mxGeometry/mxPoint[@as='{side}Point']") is None:
+                            return False
+                return True
 
             def position(cell, routes=()):
                 geom = cell.find("mxGeometry")
@@ -99,15 +152,18 @@ def verify(path, inspector="build/inspect"):
                             if actual[5] is not True:
                                 raise AssertionError((key, "unreported missing terminal", terminal))
                             terminals[i] = None
-                    if actual[2:5] != ["edge", *terminals]:
+                    if actual[2:5] != ["edge", *terminals] or actual[6] != cell.get("parent"):
                         raise AssertionError((key, "connection", actual))
+                    if len(actual) != (8 if visible(cell) else 7):
+                        raise AssertionError((key, "route visibility", actual))
+                    if len(actual) == 8:
+                        parent = nodes.get(cell.get("parent"))
+                        origin = position(parent[0]) if parent else [0, 0]
+                        check_route(key, cell, terminals, actual[7], origin, counts)
                     counts["edges"] += 1
                 else:
                     expected = position(cell, actual[8:])
-                    if actual[2] != "vertex" or actual[7] != cell.get("parent") or not all(
-                        math.isclose(a, b, abs_tol=0.001)
-                        for a, b in zip(actual[3:7], expected, strict=True)
-                    ):
+                    if actual[2] != "vertex" or actual[7] != cell.get("parent") or not close(actual[3:7], expected):
                         raise AssertionError((key, "geometry", expected, actual))
                     counts["vertices"] += 1
         if proc.stdout.read(1) or proc.wait() or not counts["pages"]:

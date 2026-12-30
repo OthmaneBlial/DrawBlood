@@ -1,0 +1,40 @@
+/// Exercise the real page switch, search and thumbnail paths in one Metal window.
+namespace drawblood.pages
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { ui.WindowHost, std.sys.Host, drawblood.Deflate } {
+        let args = std.os.args()
+        if args.len() != 2 { return 2 }
+        let passes = std.num.parse_u64(args[1]) ?? 0u64
+        let sh = ui.Window.open(drawblood.WIDTH, drawblood.HEIGHT, "DrawBlood", .Light, .Headless {})
+        defer sh.close()
+        if !sh.is_open() || passes == 0 { return 2 }
+        let scene = ui.Scene.open<drawblood.Msg>(256, drawblood.WIDTH, drawblood.HEIGHT)
+        scene.prefer(.Instant)
+        let s = drawblood.Viewer {}
+        s.open(args[0])
+        if s.count() != 6 { return 3 }
+        s.query = "Node 099999"
+        for pass in 0u64..passes {
+            for n in [0u64, 3u64, 4u64, 5u64, 2u64] {
+                s.pending = n
+                s.load()
+                s.preview_page(mut sh)
+                if n == 5 {
+                    if s.error.is_empty() || !s.graph.cells.is_empty() || s.grid.cols != 0 { return 4 }
+                } else if !s.error.is_empty() || s.graph.blocks == 0 { return 5 }
+                if n == 3 || n == 4 {
+                    if s.graph.blocks != 100000 || s.graph.edges != 99999 || s.preview.is_none() { return 6 }
+                    if s.hits.len() != 1 || s.selected >= s.graph.cells.len() ||
+                        s.graph.cells[s.selected].id != "v99999" { return 7 }
+                } else if !s.preview.is_none() || !s.hits.is_empty() || s.selected != drawblood.NONE { return 8 }
+                scene.invalidate()
+                let frame = scene.step_host_with(s, mut sh, drawblood.draw)
+                let _ = sh.present_offscreen(mut scene, frame, false)
+                if frame is .Idle || sh.has_pending_offscreen() { return 9 }
+            }
+        }
+        std.sys.Stdio.write_out("${passes * 5} page loads and frames\n")?
+        0
+    }
+}
