@@ -11,6 +11,48 @@ fn map_transform(bounds: ui.Rect) -> Projection {
     Projection { z, view: ui.Rect.new(c.x - w * 0.5, c.y - h * 0.5, w, h) }
 }
 
+const PREVIEW_W: u64 = 412
+const PREVIEW_H: u64 = 256
+
+fn preview_pixels(grid: Grid, g: Graph) -> Vec<u8> {
+    let rgba = Vec.filled<u8>(PREVIEW_W * PREVIEW_H * 4, 0)
+    let t = map_transform(g.bounds)
+    for tile in grid.tiles {
+        if tile.blocks == 0 { continue }
+        let r = t.box(tile.area)
+        let p = g.paints[tile.style]
+        let ink = if p.fill.a == 0.0 { p.line } else { p.fill.mix_srgb(p.line, 0.6) }
+        let red = ui.linear_to_srgb_u8(ink.r)
+        let green = ui.linear_to_srgb_u8(ink.g)
+        let blue = ui.linear_to_srgb_u8(ink.b)
+        let x = std.num.clamp(r.x * 2.0, 0.0, PREVIEW_W.to_f32() - 1.0).to_u64()
+        let y = std.num.clamp(r.y * 2.0, 0.0, PREVIEW_H.to_f32() - 1.0).to_u64()
+        let width = std.num.max(1.0, (r.w * 2.0).round()).to_u64()
+        let height = std.num.max(1.0, (r.h * 2.0).round()).to_u64()
+        for row in y..std.num.min(y + height, PREVIEW_H) {
+            for col in x..std.num.min(x + width, PREVIEW_W) {
+                let i = (row * PREVIEW_W + col) * 4
+                rgba[i] = red
+                rgba[i+1] = green
+                rgba[i+2] = blue
+                rgba[i+3] = 255
+            }
+        }
+    }
+    rgba
+}
+
+// Keep one texture for dense pages. The viewport outline moves independently.
+fn Viewer.preview_page(mut s: Viewer, mut sh: ui.Window) needs { ui.WindowHost } {
+    if s.graph.cells.len() > 600 {
+        let pixels = preview_pixels(s.grid, s.graph)
+        s.preview = sh.replace_image(s.preview, pixels, PREVIEW_W, PREVIEW_H)
+    } else if !s.preview.is_none() {
+        sh.release_image(s.preview)
+        s.preview = ui.ImageId.none()
+    }
+}
+
 fn miniature(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
     let t = map_transform(s.graph.bounds)
     let g = s.graph
@@ -31,27 +73,22 @@ fn miniature(mut v: ui.View<Msg>, s: Viewer, size: ui.Size) {
                 if p.shape is .Group | .Lane | .Text { continue }
                 quad(mut v, r, p.fill, 1.0, p.line.scale_alpha(0.7), 0.65)
             }
-        } else {
-            for i in 0u64..s.grid.tiles.len() {
-                let x = i % s.grid.cols
-                let y = i / s.grid.cols
-                let tile = s.grid.tiles[i]
-                if tile.blocks == 0 { continue }
-                if s.grid.tiles.len() > 2000 && (x % 3 != 0 || y % 3 != 0) { continue }
-                let r = t.box(tile.area)
-                let ink = g.paints[tile.style].line
-                quad(mut v, r.with_w(std.num.max(2.0, r.w)).with_h(std.num.max(1.2, r.h)), ink, 0.5)
-            }
-        }
+        } else if !s.preview.is_none() {
+            v.image("overview", ui.Size { w: MAP_W, h: MAP_H }, s.preview)
+        } else { overview(mut v, s.grid, g, t) }
         let viewport = s.camera.view(size)
         if viewport.x <= g.bounds.x && viewport.y <= g.bounds.y &&
            viewport.right() >= g.bounds.right() && viewport.bottom() >= g.bounds.bottom() { return }
         let frame = t.box(viewport)
-        let x = std.num.clamp(frame.x, 3.0, MAP_W - 9.0)
-        let y = std.num.clamp(frame.y, 3.0, MAP_H - 9.0)
-        let w = std.num.clamp(frame.right() - x, 6.0, MAP_W - x - 3.0)
-        let h = std.num.clamp(frame.bottom() - y, 6.0, MAP_H - y - 3.0)
-        quad(mut v, ui.Rect.new(x, y, w, h), ui.Color.from_rgb(RED, 0.04), 4.0, rgb(RED), 1.3)
+        let x = std.num.clamp(frame.x, 3.0, MAP_W - 12.0)
+        let y = std.num.clamp(frame.y, 3.0, MAP_H - 12.0)
+        let w = std.num.clamp(frame.right() - x, 9.0, MAP_W - x - 3.0)
+        let h = std.num.clamp(frame.bottom() - y, 9.0, MAP_H - y - 3.0)
+        v.stack("locator", ui.Box.fill()) { mut v =>
+            let r = ui.Rect.new(x, y, w, h)
+            quad(mut v, r.inset(-1.0), ui.Color.clear(), 4.0, rgb(PAPER), 2.0)
+            quad(mut v, r, ui.Color.from_rgb(RED, 0.05), 3.0, rgb(RED), 1.5)
+        }
     }
     v.on_input_masked(ui.InputMask.of(.Down), |move e: ui.InputEvent| -> ui.Reply<Msg> {
         .Send(.Locate(t.view.x + e.x / t.z, t.view.y + e.y / t.z))

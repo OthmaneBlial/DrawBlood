@@ -24,6 +24,7 @@ struct Viewer {
     page: u64 = 0
     graph: Graph = Graph {}
     grid: Grid = Grid {}
+    preview: ui.ImageId = ui.ImageId.none()
     size: ui.Size = canvas_size(WIDTH, HEIGHT, true)
     camera: Camera = Camera {}
     drag: Option<ui.canvas.Pt> = .None
@@ -148,7 +149,11 @@ fn on(mut s: Viewer, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             s.drag = .None
         }
         .Release => s.drag = .None
-        .Locate(x, y) => { s.camera.x = x; s.camera.y = y }
+        .Locate(x, y) => {
+            if dense(s.grid, s.camera.view(s.size)) { s.camera.zoom = 1.0 }
+            s.camera.x = x
+            s.camera.y = y
+        }
         .Find => cmds.focus(ui.key("window").child("toolbar").child("find").child("query"))
         .Query(value) => { s.query = move value; s.find() }
         .Match(forward) => s.advance(forward)

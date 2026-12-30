@@ -39,3 +39,19 @@ test "search skips hidden cells and layers and handles accented text" {
     assert hits.len() == 2 && hits[0] == 1 && hits[1] == 2
     assert search(g, "   ").is_empty()
 }
+
+test "the page thumbnail has fixed memory and keeps isolated blocks on both sides" {
+    let bounds = ui.Rect.new(-50000.0, -800.0, 100000.0, 1600.0)
+    let g = Graph { paints: [Paint {}], bounds }
+    for x in [-50000.0f32, 49999.0f32] {
+        let r = ui.Rect.new(x, 0.0, 1.0, 1.0)
+        g.cells.push(Cell { rect: r, area: r, kind: .Vertex })
+    }
+    let pixels = preview_pixels(index_graph(g), g)
+    assert pixels.len() == 412 * 256 * 4
+    let visible: u64 = 0
+    for i in 0u64..pixels.len()/4 {
+        if pixels[i*4+3] == 255 { visible += 1 }
+    }
+    assert visible == 2
+}

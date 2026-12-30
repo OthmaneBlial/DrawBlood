@@ -33,6 +33,7 @@ pub fn main() -> u8 {
             }
             if s.pending != NONE {
                 s.load()
+                s.preview_page(mut sh)
                 let _ = sh.set_title("${s.name} — DrawBlood")
                 scene.invalidate()
             }

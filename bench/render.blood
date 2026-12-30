@@ -17,6 +17,7 @@ pub fn main() -> u8 {
         s.open(args[0])
         if args.len() > 2 { s.pending = std.num.parse_u64(args[2]) ?? 0u64 }
         s.load()
+        s.preview_page(mut sh)
         if !s.error.is_empty() { std.sys.Stdio.eprintln(s.error); return 1 }
         let kind = scene.step_host_with(s, mut sh, drawblood.draw)
         let _ = sh.present_offscreen(mut scene, kind, false)
