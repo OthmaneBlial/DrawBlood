@@ -146,10 +146,18 @@ fn plain_label(value: str) -> str {
         let tag = value.find_from("<", i) ?? value.len()
         out.push(value[i..tag])
         if tag == value.len() { break }
+        let start = tag + 1
+        let end = start
+        while end < value.len() && std.text.is_ascii_alpha(value.byte(end)) { end += 1 }
+        if end == start && (end == value.len() || (value.byte(end) != '/' && value.byte(end) != '!')) {
+            out.push("<")
+            i = start
+            continue
+        }
         let stop = value.find_from(">", tag + 1) ?? value.len()
         if stop == value.len() { out.push(value[tag..]); break }
-        let name = std.text.ascii_lower_str(value[tag + 1..stop].trim())
-        if name.starts_with("br") || ((name == "div" || name == "p" || name == "li") &&
+        let name = std.text.ascii_lower_str(value[start..end].clone())
+        if name == "br" || ((name == "div" || name == "p" || name == "li") &&
                 !out.is_empty() && !out.ends_with("\n")) {
             out.push("\n")
         }

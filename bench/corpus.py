@@ -1,15 +1,13 @@
 """Reproduce the external corpus without committing third-party diagrams."""
+from collections import Counter
 from pathlib import Path
 import subprocess
-import sys
 import tarfile
 from urllib.request import urlopen
 
+from verify import verify
+
 REVISION = "844e04e13de45dec8e5c57b503b66ef859517bca"
-SAMPLES = ("automated-layouts", "gitflow-examples", "feature-flag-toggle",
-           "feature-flag-incremental-rollout", "feature-flag-benefits",
-           "gitflow-feature-flags", "gantt-chemical-batch",
-           "explore-with-custom-link", "automated-factory-example")
 
 
 def fetch():
@@ -37,5 +35,10 @@ if __name__ == "__main__":
     if len(result.splitlines()) != 344:
         raise AssertionError("Expected 344 pages")
     print("Parsed 344 pages from 158 files. Per-page counts and µs in build/all.tsv")
-    subprocess.run([sys.executable, "bench/verify.py",
-                    *(f"build/real/blog/{s}.drawio" for s in SAMPLES)], check=True)
+    total = Counter()
+    for path in files:
+        try:
+            total.update(verify(path))
+        except Exception as error:
+            raise AssertionError(f"Mismatch in {path}") from error
+    print(f"Matched {dict(total)}")

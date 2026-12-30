@@ -14,9 +14,21 @@ fn dump(g: drawblood.Graph) needs { std.sys.Stdio } fails { std.sys.IoError } {
         out.push_str(",")
         std.json.push_str(mut out, c.label)
         if c.kind is .Edge {
-            out.push_str(",\"edge\",${ref(g, c.source)},${ref(g, c.target)}")
+            out.push_str(",\"edge\",${ref(g, c.source)},${ref(g, c.target)},${c.partial}")
         } else {
-            out.push_str(",\"vertex\",${r.x},${r.y},${r.w},${r.h}")
+            out.push_str(",\"vertex\",${r.x},${r.y},${r.w},${r.h},${ref(g, c.parent)}")
+            if c.relative && c.parent != drawblood.NONE {
+                let edge = g.cells[c.parent]
+                if edge.kind is .Edge && !edge.hidden {
+                    out.push_str(",[")
+                    for j in edge.first..=edge.last {
+                        if j > edge.first { out.push_str(",") }
+                        let pt = g.points[j]
+                        out.push_str("[${pt.x},${pt.y}]")
+                    }
+                    out.push_str("]")
+                }
+            }
         }
         out.push_str("]\n")
         if out.len() >= 65536 { std.sys.Stdio.write_out(out)?; out.clear() }

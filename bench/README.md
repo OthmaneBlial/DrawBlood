@@ -24,16 +24,21 @@ file is 34,184,279 bytes, SHA-256
 Compressed byte counts can vary with zlib.
 
 The verifier uses Python's XML reader and raw DEFLATE decoder independently
-of Blood. It compares IDs, label text, absolute block rectangles (including
-parent offsets) and the two terminal IDs of every connection. It also checks
-for missing or extra records. This tests the model. Pixel fidelity and the
-paths chosen by automatic routers need separate visual inspection.
+of Blood. It compares IDs, plain label text, parent IDs, absolute block
+rectangles (within 0.001 diagram units) and connector terminal IDs. It
+checks for missing or extra records. For labels attached to an edge, it
+recalculates the position along the polyline exported by DrawBlood. This
+does not check whether draw.io's automatic router chose the same path or
+whether pixels match.
 
 The corpus script fetches 158 real files from a
 [pinned draw.io examples revision](https://github.com/jgraph/drawio-diagrams/tree/844e04e13de45dec8e5c57b503b66ef859517bca),
-reads all 344 pages into `build/all.tsv` and runs the detailed comparison on
-nine files in the reference reader's supported subset. It does not redistribute
-their contents. For a single offscreen rendering, use the same Metal scene as
+records counts for all 344 pages in `build/all.tsv` and checks all 13,103
+vertices and 5,107 edges, including hidden elements. The 499 edge labels
+are included in the vertex count. One source ID in `er-diagram-library.drawio`
+has no corresponding cell. The verifier requires DrawBlood to flag the
+connector and leave that terminal unresolved. No third-party diagrams are
+redistributed. To render a window offscreen, use the same Metal scene as
 the app (zero-based page number, width and height in points).
 
 ```sh

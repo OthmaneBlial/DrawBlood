@@ -82,3 +82,8 @@ test "simplified tables, line directions and unimplemented styles are distinguis
     assert g.paints[g.cells[1].style].shape is .Table
     assert g.partial == 3 && g.blocks == 4
 }
+
+test "HTML block attributes preserve line breaks and literal comparisons" {
+    let html = r#"First<div style="color:red">Second</div><BR/>0 < 5 &amp; 10 > 2"#
+    assert plain_label(html) == "First\nSecond\n0 < 5 & 10 > 2"
+}
