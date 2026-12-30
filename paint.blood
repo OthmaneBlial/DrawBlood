@@ -120,9 +120,9 @@ fn block(mut v: ui.View<Msg>, c: Cell, p: Paint, t: Projection, selected: bool) 
     } else if p.shape is .Text {
         return
     } else if p.shape is .Line {
-        let c = center(r)
-        let a = if p.upright { ui.canvas.Pt.new(c.x, r.y) } else { ui.canvas.Pt.new(r.x, c.y) }
-        let b = if p.upright { ui.canvas.Pt.new(c.x, r.bottom()) } else { ui.canvas.Pt.new(r.right(), c.y) }
+        let mid = center(r)
+        let a = if p.upright { ui.canvas.Pt.new(mid.x, r.y) } else { ui.canvas.Pt.new(r.x, mid.y) }
+        let b = if p.upright { ui.canvas.Pt.new(mid.x, r.bottom()) } else { ui.canvas.Pt.new(r.right(), mid.y) }
         line(mut v, a, b, p.line, w, p.dashed)
     } else if p.shape is .Table {
         quad(mut v, r, p.fill, 0.0, p.line.scale_alpha(0.55), w * 0.75)
