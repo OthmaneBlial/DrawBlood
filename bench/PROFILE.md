@@ -2,8 +2,8 @@
 
 Compare [the first app build](https://github.com/OthmaneBlial/DrawBlood/commit/88ca66a2ab4330f8349342bf0763c18564922b46)
 with the [optimized viewer](https://github.com/OthmaneBlial/DrawBlood/commit/e3270b285446b74c71381bfb59c7bb3520fd03ed).
-The compiled application code is the same as the final release. The other
-changes concern the measurement tools and documentation.
+To recompute the statistics from the archived data, run
+`python3 bench/report.py bench/results/*.tsv` from the repository root.
 
 ### Active page
 

@@ -1,25 +1,74 @@
 <p align="center">
-  <img src="mac/DrawBlood.svg" width="92" height="92" alt="">
+  <img src="mac/DrawBlood.svg" width="82" height="82" alt="">
 </p>
 <h1 align="center">DrawBlood</h1>
 <p align="center">
-  <strong>Explore large draw.io diagrams on Apple Silicon.</strong><br>
-  A read-only macOS viewer built with <a href="https://github.com/anomalyco/blood">Blood</a>, <code>pkg/ui</code> and Metal.
+  <strong>100,000 blocks. A usable view in 596 ms.</strong><br>
+  A read-only draw.io viewer for Apple Silicon, written in <a href="https://github.com/anomalyco/blood">Blood</a>.
 </p>
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#benchmarks">Benchmarks</a> ·
-  <a href="#file-support">File support</a> ·
-  <a href="docs/Engine.md">Inside the engine</a>
+  <a href="#quick-start">Try it</a> ·
+  <a href="#why-blood">Why Blood?</a> ·
+  <a href="bench/RESULTS.md">Full results</a> ·
+  <a href="bench/README.md">Reproduce</a> ·
+  <a href="#file-support">File support</a>
 </p>
+
+## Benchmarks
+
+[![Time to a visible zoom on 100,000 blocks. DrawBlood 596 ms, draw.io Desktop 46,474 ms. Peak RSS 146.0 vs 4,735 MiB. DiaCraft reported insufficient memory.](docs/Benchmark.svg)](bench/RESULTS.md)
+
+From a fresh launch to a visible response to the first zoom, DrawBlood took
+**0.596 s** and draw.io Desktop took **46.474 s**. Peak resident memory
+was **146.0 MiB** and **4,735 MiB**, respectively. Both opened the same
+[34.2 MB XML diagram](bench/generate.py) on the same Mac.
+
+We measured [DrawBlood `4138880`](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59)
+and draw.io Desktop 33.0.9 in 1180 × 760 pt windows. Each value is the
+median of three completed trials. Another draw.io run timed out at 90
+seconds. DrawBlood opens a readable section at 100%. The editor starts
+at 1%. Each tick represents a visible change during the zoom test.
+
+[Trial records](bench/results/windows.jsonl) · [Full results and caveats](bench/RESULTS.md) · [Measurement method](bench/README.md#window-measurements)
+
+## Why Blood?
+
+Panning across a large diagram should cost about as much as drawing the
+part you can see. Blood lets DrawBlood keep the page in arrays, manage
+their lifetimes directly and draw through `pkg/ui` and Metal. We measured
+three decisions behind the result.
+
+**Read one page.** [The reader](src/document.blood) indexes page offsets
+and streams the selected page in 64 KiB chunks. It resolves temporary XML
+IDs to array indexes, then drops the lookup tables. Switching pages keeps
+the camera position and releases the previous graph.
+
+**Draw 84 of 199,999 elements.** At 100% zoom, the opening view needs
+40 blocks and 44 connectors. The [spatial index](src/viewport.blood) picks
+them out before the renderer touches a label. At 500 more positions it
+returned the same ordered IDs as a full scan. Finding them took **5.96 µs**
+with tiles versus **476.60 µs** by scanning, at the median. Both paths
+run in Blood. [Run the experiment](docs/Engine.md#what-the-index-saves).
+
+**Keep zoom work small.** At page scale, [the renderer](src/paint.blood)
+uses a tile overview. As you zoom in it brings back individual wires and
+readable labels. One thumbnail serves the navigator. The zoom trace above
+exposed a regression. The first update came quickly, then the viewer went
+quiet for over two seconds. Profiling traced the stall to repeated macOS
+menu commands. [This fix](https://github.com/OthmaneBlial/DrawBlood/commit/6ed2de8669fd4ff24b549596b30d81a8d5260bd3)
+routes zoom keys directly to the viewer. [Profiling notes](bench/PROFILE.md).
+
+These measurements compare applications with different goals. The
+[controlled test](bench/visibility.blood) shows how much the index saves
+when both implementations use the same language.
+
+## Quick start
 
 ![DrawBlood on macOS showing Dispatch, the three-page diagram bundled with the app](docs/DrawBlood.png)
 
 Open a diagram, search for a label and follow its connections. DrawBlood loads
 one page at a time, draws the visible region and remembers where you were on
 each page. It never writes to the original file.
-
-## Quick start
 
 On an Apple Silicon Mac with macOS 15+, Xcode Command Line Tools and
 [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27), run
@@ -48,10 +97,13 @@ tools=$(mktemp -d)
 
 </details>
 
-The build produces a locally signed, unnotarized app. Launch it without a file
+The app is locally signed and unnotarized. Launch it without a file
 to explore [Dispatch](examples/Dispatch.drawio). Press **⌘F** and type
 `restock`. Press Escape, switch to **Warehouse**, then return to **Order routing**
 to pick up where you left off. Use **⌘O** to open your own file.
+
+[Try the 100,000-block file](bench/README.md#input-and-model-checks) and
+search for **Node 099999** to jump to the last block.
 
 | To | Use |
 |---|---|
@@ -62,39 +114,12 @@ to pick up where you left off. Use **⌘O** to open your own file.
 | Find on this page | ⌘F, then Return / ⇧Return to step through matches |
 | Hide or show the sidebar | ⌃⌘S |
 
-## Benchmarks
-
-A [draw.io Desktop user](https://github.com/jgraph/drawio-desktop/issues/1758)
-reported that a 20 MB family tree used 2.6 GB of RAM on opening and 6–7 GB
-after edits on Windows. That report motivated DrawBlood. We measured opening
-and navigation on an Apple M2 Mac with 16 GiB of memory.
-
-In a [page-switching run](bench/pages.py), a fresh DrawBlood process peaked
-at **89.4 MiB** of resident memory for 5 loads and **89.3 MiB** for 50 loads.
-Each pass opened two 100,000-block pages, recovered from a corrupt page and
-returned to a small diagram. The renderer ran offscreen with search active.
-
-### Try 100,000 connected blocks
-
-Generate a 400 × 250 grid with 99,999 connectors using Python 3.10+.
-
-```sh
-python3 bench/generate.py build/grid.drawio
-python3 bench/generate.py build/grid-z.drawio --compressed
-open -a "$PWD/build/DrawBlood.app" "$PWD/build/grid.drawio"
-```
-
-Press **⌘0** for the whole grid. Double-click a region to read its labels or
-search for **Node 099999** to jump to the last block.
-
-[Reproduce the benchmarks](bench/README.md) · [Profiling notes](bench/PROFILE.md)
-
 ## File support
 
 - **Documents** — Local UTF-8 `.drawio` and diagram `.xml` files, including
   compressed pages, inline or escaped XML, CDATA and standalone `mxGraphModel`.
 - **Shapes** — Boxes, ellipses, diamonds, triangles, hexagons, lines, nested
-  groups and text. Connectors support ports, waypoints, detached endpoints,
+  groups and text. Local and inherited label fields are searchable. Connectors support ports, waypoints, detached endpoints,
   dashes and common arrowheads.
 - **Rendering notes** — Click the amber count to locate simplified elements.
   Custom stencils and images can become placeholders. Rich labels become plain
@@ -110,6 +135,6 @@ not edit diagrams, fetch remote images or import embedded PNG or PDF diagrams.
 An independent XML reader compared the Blood model with both 100,000-block
 files and [158 public diagrams](bench/README.md#input-and-model-checks) across
 344 pages. It checked text, IDs, positions and connections, including 2,139
-waypoints and 1,512 detached ends. One real connector referenced a missing
+waypoints, 1,512 detached ends and 327 label substitutions. One real connector referenced a missing
 source. DrawBlood flagged it. Automatic routing and styling can still differ
 visually from draw.io.

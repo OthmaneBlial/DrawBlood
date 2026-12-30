@@ -24,9 +24,12 @@ file is 34,184,279 bytes, SHA-256
 Compressed byte counts can vary with zlib.
 
 The verifier uses Python's XML reader and raw DEFLATE decoder independently
-of Blood. It compares IDs, plain label text, parent IDs, absolute block
-rectangles (within 0.001 diagram units) and connector terminal IDs. It
-checks for missing or extra records. For labels attached to an edge, it
+of Blood. It compares page boundaries, IDs, plain label text, parent IDs,
+absolute block rectangles (within 0.001 diagram units) and connector
+terminal IDs. It checks for missing or extra records and derives which
+routes should be visible from layers, collapsed groups and endpoints.
+For visible routes it compares stored waypoints and detached ends in
+their parent’s coordinate system. For labels attached to an edge, it
 recalculates the position along the polyline exported by DrawBlood. This
 does not check whether draw.io's automatic router chose the same path or
 whether pixels match.
@@ -45,6 +48,24 @@ the app (zero-based page number, width and height in points).
 blood build --frozen --release drawblood.render.main -o build/render
 build/render build/real/blog/automated-layouts.drawio "$PWD/build/layout.png" 0 1180 760
 ```
+
+## Page switching
+
+After generating both grids, run the following to create a six-page document
+in `build/switch.drawio`. The last page is deliberately corrupt.
+
+```sh
+blood build --frozen --release drawblood.pages.main -o build/pages
+python3 bench/pages.py
+```
+
+Each pass visits Dispatch page 1, the plain grid, the compressed grid, the
+broken page and Dispatch page 3. It keeps a search for `Node 099999` active,
+checks the selected cell and thumbnail, and presents every page offscreen.
+The broken page must clear the old graph, index, search results and thumbnail.
+The next valid page must open. The script compares a fresh process doing five
+loads to a fresh process doing fifty, measuring peak RSS with macOS
+`/usr/bin/time -l`. It also checks the document hash after each run.
 
 ## DrawBlood zoom profile
 
@@ -77,6 +98,8 @@ python3 bench/report.py build/baseline.tsv
 ```
 
 ## Window measurements
+
+[Measurements and incomplete trials](RESULTS.md)
 
 Close the test applications first. The meter opens real windows and briefly
 activates them. Use a light desktop appearance, a display large enough for an
@@ -117,10 +140,11 @@ Reject a pair containing a splash, a modal or a false response. The runner
 checks that the files keep the same SHA-256 throughout. There are three
 fresh processes per app and file, rotating the order. The OS file cache
 is left warm. No project application has a special benchmark rendering mode.
-Keep the benchmark window in front. The meter records whether the app was
-active during the initial probe, how many of the 60 commands were sent in
-the foreground and the worst dispatch delay. If a command goes to a
-background app, the runner records `focus_lost` and stops the series.
+Keep the benchmark window in front. The meter allows 1.5 seconds after the
+first visible frame for activation. It records foreground status at the
+initial probe, the number of foreground zoom commands and the worst dispatch
+delay. If the app is in the background when a command is due, the meter stops
+the trial with `focus_lost` and the runner stops the series.
 Run `python3 bench/report.py build/trials-*/results.jsonl` for per-directory
 medians. Keep the original data when reporting a repeat or interruption.
 
@@ -146,6 +170,18 @@ medians. Keep the original data when reporting a repeat or interruption.
   not GPU throughput. The default opening scale and zoom factors vary by app.
 - A trial stops at 5 GiB sampled tree RSS, 8 GiB physical footprint, 90 seconds
   without a diagram or 15 seconds without a first zoom response. To investigate
-  a timeout, rerun with `--extended` for 300 and 60 seconds respectively. Further trials of that app on that
-  input are skipped. Report these as censored observations. A stopped run
-  provides no completed peak or zoom rate.
+  a timeout, rerun with `--extended` for 300 and 60 seconds respectively.
+  Further trials of that app on that input are skipped. Report these as
+  censored observations. A stopped run provides no completed peak or zoom rate.
+
+## Rebuild the README chart
+
+The [results](RESULTS.md) use the [archived window logs](results/windows.jsonl).
+From the repository root, recompute the medians and verify the figure with
+
+```sh
+mkdir -p build
+python3 bench/report.py bench/results/*.jsonl bench/results/*.tsv
+python3 bench/chart.py > build/Benchmark.svg
+cmp build/Benchmark.svg docs/Benchmark.svg
+```

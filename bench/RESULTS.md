@@ -1,0 +1,106 @@
+# Window measurements
+
+The test Mac had an Apple M2, 16 GiB of unified memory and macOS 26.6
+(25G72). Each application ran natively on arm64 in an 1180 × 760 pt window.
+The comparison uses draw.io Desktop 33.0.9 and DiaCraft 0.3.0. Each trial
+launched a new process. The filesystem cache stayed warm.
+
+## A 100,000-block diagram
+
+[DrawBlood `4138880`](https://github.com/OthmaneBlial/DrawBlood/commit/4138880bbc1fa8e19bbcbb72c9e99c23eac7ca59)
+opened the plain XML file in about half a second. Its first zoom was
+visible after another 94 ms when comparing the two medians.
+
+| Application | File | Completed | Visible | Usable | Peak RSS | Peak footprint | Changes / 3 s | Gap |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| DrawBlood | XML | 3/3 | 502 ms | 596 ms | 146.0 MiB | 80.2 MiB | 11 | 2,439 ms |
+| draw.io Desktop | XML | 3/4 | 42,987 ms | 46,474 ms | 4,735.0 MiB | 6,890.1 MiB | 0 | 3,000 ms |
+| DiaCraft | XML | 0/2 | Memory error | — | — | — | — | — |
+| DrawBlood | Compressed | 3/3 | 568 ms | 660 ms | 147.7 MiB | 81.7 MiB | 10 | 2,483 ms |
+
+The ratio in the README is 46,474 / 596. The RSS reduction is
+1 − (DrawBlood peak / draw.io Desktop peak). The two medians use the
+same XML input. Each horizontal trace represents one complete run.
+The printed update counts are medians.
+
+[Raw trials](results/windows.jsonl) · [Initial DrawBlood build](results/windows-baseline.jsonl)
+
+```sh
+python3 bench/report.py bench/results/windows*.jsonl
+python3 bench/chart.py > build/Benchmark.svg
+```
+
+## What the numbers mean
+
+Each column reports the median of completed trials. The raw records include
+the input SHA-256, timestamps and memory samples’ peak values. For details,
+see the [measurement procedure](README.md#window-measurements).
+
+- **Visible** is the time from launch to the first captured diagram frame.
+  The window can appear before the capture stream attaches.
+- **Usable** is also measured from launch. It includes a visible change of
+  scale in response to the first zoom command.
+- **RSS** is the peak sampled resident memory of the application and its
+  child processes. Shared pages can be counted more than once. The macOS
+  physical footprint is a separate accounting measure.
+- **Changes** counts visible canvas updates during 60 zoom commands over
+  three seconds. **Gap** is the longest time without a change, including
+  the beginning and end of that interval. More than 60 changes are possible
+  when the viewer animates a zoom step. A gap of 3,000 ms means no change was
+  detected in that interval.
+
+The viewers choose different opening scales and zoom increments. DrawBlood
+opens the large grid at 100%, draw.io Desktop at 1%. DrawBlood starts with
+a readable section and uses an overview when zoomed out.
+These numbers compare the experience of opening and navigating the same
+files. They do not measure editing, exact visual parity, display refresh rate
+or the cost of drawing every object at once.
+
+## What changed since the first build
+
+[The first app build](https://github.com/OthmaneBlial/DrawBlood/commit/88ca66a2ab4330f8349342bf0763c18564922b46)
+took 1,117 ms to show the first zoom and peaked at 232.4 MiB RSS on
+the plain grid. For the compressed file it took 1,065 ms and peaked at
+261.3 MiB. These were medians of three runs per file on the same Mac.
+The [profile](PROFILE.md) separates reader memory from drawing costs.
+
+The first version gave 60 updates in three seconds on each input.
+Adding menu shortcuts introduced a regression. In a separate five-second
+capture, 3,893 of 4,151 main-thread samples were in AppKit's repeated
+menu-item throttle. [The fix](https://github.com/OthmaneBlial/DrawBlood/commit/6ed2de8669fd4ff24b549596b30d81a8d5260bd3)
+keeps the menu actions and lets the Blood event loop handle the keys.
+
+## Inputs
+
+| File | Blocks | Connectors | Source |
+|---|---:|---:|---|
+| `automated-layouts.drawio` | 42 | 28 | [Public draw.io example](https://github.com/jgraph/drawio-diagrams/blob/844e04e13de45dec8e5c57b503b66ef859517bca/blog/automated-layouts.drawio) |
+| `grid-10k.drawio` | 10,000 | 9,999 | Generated XML |
+| `grid.drawio` | 100,000 | 99,999 | Generated XML |
+| `grid-z.drawio` | 100,000 | 99,999 | Same model, compressed |
+
+## Interpreting incomplete runs
+
+The first 90-second attempt to open `grid.drawio` in draw.io Desktop timed
+out. Three subsequent attempts completed with extended time limits. They
+responded to the initial zoom probe, but the meter detected no canvas change
+during the following three-second burst. This observation is limited to the
+measurement window.
+
+DiaCraft reported insufficient memory on two attempts to open the plain
+100,000-block file. The meter reached its opening timeout without a diagram.
+Memory recorded while displaying that error is excluded from successful
+peak comparisons.
+
+Foreground checks were added after a calibration series was interrupted by
+a change of focus. Early trials predate the foreground counters. The meter
+targets the launched process and captures just its window. Paired images are
+reviewed locally for the actual diagram and a changed scale. A splash screen,
+a modal or a transition unrelated to zoom invalidates a trial.
+
+## Motivation
+
+A [draw.io Desktop user](https://github.com/jgraph/drawio-desktop/issues/1758)
+reported 2.6 GB of memory at open and 6–7 GB after editing a 20 MB family
+tree on Windows. The report motivated this project. None of those figures
+enter the measurements or ratios above.

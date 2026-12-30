@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="476" viewBox="0 0 1000 476" role="img" aria-labelledby="title desc">
+  <title id="title">Opening the 100,000-block draw.io grid</title>
+  <desc id="desc">Medians of three completed launches per app. Each tick is one visible change during the zoom test.</desc>
+  <rect width="1000" height="476" rx="22" fill="#141620"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" fill="#fafbff">
+    <text x="34" y="46" font-size="25" font-weight="700">100,000 blocks · 99,999 connectors</text>
+    <text x="966" y="45" text-anchor="end" font-size="17" fill="#b8c5dc">Apple M2  /  16 GiB  /  Plain XML</text>
+    <path d="M34 70H966M500 96V243M34 270H966M34 418H966" stroke="#363b4b"/>
+    <g transform="translate(34 0)">
+      <text y="143" font-size="54" font-weight="700" fill="#ff8094">78.0×</text>
+      <text x="182" y="139" font-size="22" font-weight="500">faster to first zoom</text>
+      <text y="188" font-size="18" font-weight="600">DrawBlood</text>
+      <rect x="108" y="175" width="196" height="13" rx="3" fill="#303445"/>
+      <rect x="108" y="175" width="2.51" height="13" rx="1.5" fill="#ff637c"/>
+      <text x="432" y="188" text-anchor="end" font-size="18">0.596 s</text>
+      <text y="231" font-size="18" font-weight="600">draw.io</text>
+      <rect x="108" y="218" width="196" height="13" rx="3" fill="#303445"/>
+      <rect x="108" y="218" width="196.00" height="13" rx="1.5" fill="#b8c5dc"/>
+      <text x="432" y="231" text-anchor="end" font-size="18">46.474 s</text>
+    </g>
+    <g transform="translate(534 0)">
+      <text y="143" font-size="54" font-weight="700" fill="#ff8094">96.9%</text>
+      <text x="182" y="139" font-size="22" font-weight="500">lower peak RSS</text>
+      <text y="188" font-size="18" font-weight="600">DrawBlood</text>
+      <rect x="108" y="175" width="196" height="13" rx="3" fill="#303445"/>
+      <rect x="108" y="175" width="6.05" height="13" rx="1.5" fill="#ff637c"/>
+      <text x="432" y="188" text-anchor="end" font-size="18">146.0 MiB</text>
+      <text y="231" font-size="18" font-weight="600">draw.io</text>
+      <rect x="108" y="218" width="196" height="13" rx="3" fill="#303445"/>
+      <rect x="108" y="218" width="196.00" height="13" rx="1.5" fill="#b8c5dc"/>
+      <text x="432" y="231" text-anchor="end" font-size="18">4,735.0 MiB</text>
+    </g>
+    <text x="34" y="306" font-size="21" font-weight="600">60 zoom commands in 3 seconds</text>
+    <text x="966" y="305" text-anchor="end" font-size="16" fill="#b8c5dc">Each tick marks a visible update · Three trials</text>
+    <text x="34" y="348" font-size="18" font-weight="600">DrawBlood</text>
+    <text x="966" y="348" text-anchor="end" font-size="18">11 updates</text>
+    <path d="M149 333H829" stroke="#3b4051"/>
+    <path d="M154.9 330v6M171.0 330v6M183.7 330v6M195.5 330v6M207.9 330v6M220.2 330v6M232.0 330v6M255.8 330v6" stroke="#ff637c" stroke-width="2.5"/>
+    <path d="M149 342H829" stroke="#3b4051"/>
+    <path d="M152.9 339v6M172.3 339v6M184.1 339v6M194.6 339v6M208.6 339v6M219.0 339v6M231.3 339v6M240.8 339v6M253.0 339v6M265.3 339v6M276.2 339v6" stroke="#ff637c" stroke-width="2.5"/>
+    <path d="M149 351H829" stroke="#3b4051"/>
+    <path d="M155.6 348v6M171.2 348v6M183.2 348v6M194.1 348v6M206.3 348v6M218.4 348v6M230.6 348v6M240.1 348v6M252.4 348v6M265.7 348v6M275.9 348v6M287.9 348v6" stroke="#ff637c" stroke-width="2.5"/>
+    <text x="34" y="392" font-size="18" font-weight="600">draw.io</text>
+    <text x="966" y="392" text-anchor="end" font-size="18">0 updates</text>
+    <path d="M149 377H829" stroke="#3b4051"/>
+    <path d="M149 386H829" stroke="#3b4051"/>
+    <path d="M149 395H829" stroke="#3b4051"/>
+    <text x="34" y="452" font-size="17" fill="#c5cee0">DiaCraft reported insufficient memory on both attempts to open this file.</text>
+  </g>
+</svg>
