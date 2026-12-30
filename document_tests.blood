@@ -1,0 +1,49 @@
+namespace drawblood
+
+test "catalog reads only the requested page, with comments and Unicode page names" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("test.drawio", r#"<mxfile>
+          <!-- <diagram>wrong</diagram> -->
+          <diagram name="Vue &amp; détail"><mxGraphModel/></diagram>
+          <diagram name="broken">bad::base64</diagram>
+          <diagram><![CDATA[<mxGraphModel/>]]></diagram>
+        </mxfile>"#)?
+        let book = catalog("test.drawio")?
+        assert book.pages.len() == 3
+        assert book.pages[0].name == "Vue & détail"
+        assert std.bytes.eq(book.read(0)?, "<mxGraphModel/>")
+        assert std.bytes.eq(book.read(2)?, "<mxGraphModel/>")
+        assert (try book.read(1)).is_err()
+        std.sys.write_text("test.drawio", "<mxGraphModel/>")?
+        assert (try book.read(0)) is .Err(.Changed)
+        assert catalog("test.drawio")?.pages.len() == 1
+    }
+}
+
+test "raw deflate and encodeURIComponent preserve spaces, Unicode and literal plus" {
+    let encoded = "UzV2zq1wL0osyPDNT0nNUTV2VTV2LsrPL4GwciucU3NyVI0MMlNUjV1UjYwMgBjILUvMKU2FiKi6Gahauqk6Wqo6WQBlHFVBapyApBNYqRvEICADYSqQg2YpAA=="
+    let page = decode_page(encoded)?
+    assert std.bytes.eq(page, r#"<mxGraphModel><root><mxCell id="0" value="🩸 A + B"/></root></mxGraphModel>"#)
+    assert std.bytes.eq(decode_page("&lt;mxGraphModel/&gt;")?, "<mxGraphModel/>")
+}
+
+test "a page tag can cross a catalog chunk boundary" {
+    provide { std.sys.MemFs } {
+        let contents = std.bytes.Bytes.with_capacity(CHUNK + 200)
+        contents.push_str("<mxfile>")
+        contents.resize(CHUNK - 4, ' ')
+        contents.push_str("<diagram><mxGraphModel/></diagram></mxfile>")
+        std.sys.Fs.write("boundary.drawio", contents.into_vec())?
+        let book = catalog("boundary.drawio")?
+        assert std.bytes.eq(book.read(0)?, "<mxGraphModel/>")
+    }
+}
+
+test "truncated pages and declarations fail closed" {
+    provide { std.sys.MemFs } {
+        for s in ["<diagram>xx", "<!DOCTYPE a><diagram/>", "<mxfile/>", "<diagram name='unfinished"] {
+            std.sys.write_text("broken.drawio", s)?
+            assert (try catalog("broken.drawio")).is_err()
+        }
+    }
+}

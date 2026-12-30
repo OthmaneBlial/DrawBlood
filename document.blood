@@ -1,0 +1,128 @@
+namespace drawblood
+
+@derive(Copy, Show)
+enum Problem { File, Changed, Format, Limit, Compression, Geometry }
+
+fn reason(p: Problem) -> str {
+    match p {
+        .File => "Could not read the file. Check its location and permissions."
+        .Changed => "The file has changed on disk. Reopen it to refresh the page list."
+        .Format => "Expected a draw.io document with valid diagram XML."
+        .Limit => "This document exceeds the viewer's page or complexity limit."
+        .Compression => "Cannot decode this page. Its compressed data is damaged or unsupported."
+        .Geometry => "Invalid graph geometry or circular group reference."
+    }
+}
+
+struct PageRef { name: str, start: u64, end: u64 }
+struct Book { path: str, stamp: std.sys.Stat, pages: Vec<PageRef> }
+
+const CHUNK: u64 = 1048576
+const MAX_PAGE: u64 = 268435456
+
+fn attr(t: xml.Token, b: [u8], key: str) -> str {
+    if t.attr(b, key) is .Some(a) { a.value(b) } else { "" }
+}
+
+// Only outer tags need parsing here. Skip comments, processing instructions and
+// CDATA so literal page markers inside them never become file offsets.
+fn index_chunk(mut book: Book, b: [u8], base: u64) -> u64 fails { Problem } {
+    let pos: u64 = 0
+    let final = base + b.len() == book.stamp.len
+    while pos < b.len() {
+        let i = b.find_byte(pos, b.len(), '<')
+        if i == b.len() { break }
+        let tail = b[i..]
+        if !final && tail.len() < 16 { return i }
+        pos = i + 1
+        if tail.starts_with("<!") || tail.starts_with("<?") {
+            let stop = if tail.starts_with("<!--") { "-->" }
+                else if tail.starts_with("<![CDATA[") { "]]>" }
+                else if tail.starts_with("<?") { "?>" }
+                else { fail .Format }
+            let at = b.find(pos, b.len(), stop)
+            if at == b.len() { return i }
+            pos = at + stop.len()
+            continue
+        }
+        let raw = book.pages.is_empty() && tail.starts_with("<mxGraphModel")
+        if !raw && !tail.starts_with("<diagram") && !tail.starts_with("</diagram") { continue }
+        let s = xml.Scanner.new()
+        s.push(tail[..std.num.min(tail.len(), 65536u64)])
+        let step = s.next() catch { _ => fail .Format }
+        let .Token { token: tag } = step else { return i }
+        pos = i + tag.end
+        if raw && tag.named(s.buffer(), "mxGraphModel") {
+            book.pages.push(PageRef { name: "Page 1", start: base + i, end: book.stamp.len })
+            return book.stamp.len - base
+        }
+        if !tag.named(s.buffer(), "diagram") { continue }
+        let n = book.pages.len()
+        let pending = n > 0 && book.pages[n - 1].end == 0
+        if tag.kind is .EndTag {
+            if !pending { fail .Format }
+            book.pages[n - 1].end = base + i
+        } else {
+            if pending { fail .Format }
+            if n >= 10000 { fail .Limit }
+            let name = attr(tag, s.buffer(), "name")
+            if name.is_empty() { name = "Page ${n + 1}" }
+            let end = if tag.kind is .EmptyTag { base + pos } else { 0u64 }
+            book.pages.push(PageRef { name, start: base + pos, end })
+        }
+    }
+    b.len()
+}
+
+fn catalog(path: str) -> Book needs { std.sys.Fs } fails { Problem } {
+    let fd = std.sys.Fs.open(path, .ReadNonBlock) catch { _ => fail .File }
+    defer std.sys.Fs.close_quiet(move fd)
+    let stamp = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
+    if !(stamp.kind is .File) { fail .File }
+    let book = Book { path: path.clone(), stamp, pages: [] }
+    let offset: u64 = 0
+    while offset < stamp.len {
+        let count = std.num.min(stamp.len - offset, CHUNK)
+        let chunk = std.sys.Fs.read_exact_at(fd, offset, count) catch { _ => fail .File }
+        let used = index_chunk(mut book, chunk, offset)?
+        if used == 0 { fail .Format }
+        offset += used
+    }
+    if book.pages.is_empty() || book.pages[book.pages.len() - 1].end == 0 { fail .Format }
+    book
+}
+
+fn decode_page(b: [u8]) -> Vec<u8> fails { Problem } {
+    let data = b.trim_ascii()
+    if data.starts_with("&lt;") { return std.bytes.of_str(xml.decode(data)) }
+    let compact = Vec.with_capacity<u8>(data.len())
+    for byte in data {
+        if !std.text.is_ascii_space(byte) { compact.push(byte) }
+    }
+    let alphabet = if compact.len() % 4 == 0 { std.enc.Base64.Standard } else { std.enc.Base64.StandardNoPad }
+    let deflated = std.enc.base64_decode_vec(compact, alphabet) catch { _ => fail .Compression }
+    let inflated = std.compress.deflate.inflate(deflated, max_out: MAX_PAGE) catch { _ => fail .Compression }
+    if inflated.view_of().trim_ascii_start().starts_with("<") { return inflated }
+    std.enc.percent_decode_bytes(inflated) catch { _ => fail .Compression }
+}
+
+fn Book.read(book: Book, page: u64) -> Vec<u8> needs { std.sys.Fs } fails { Problem } {
+    if page >= book.pages.len() { fail .Format }
+    let start = book.pages[page].start
+    let size = book.pages[page].end - start
+    if size > MAX_PAGE { fail .Limit }
+    let fd = std.sys.Fs.open(book.path, .ReadNonBlock) catch { _ => fail .File }
+    defer std.sys.Fs.close_quiet(move fd)
+    let stamp = std.sys.Fs.stat_fd(fd) catch { _ => fail .File }
+    if stamp != book.stamp { fail .Changed }
+    let bytes = std.sys.Fs.read_exact_at(fd, start, size) catch { _ => fail .File }
+    let data = bytes.view_of().trim_ascii()
+    if data.is_empty() { fail .Format }
+    if data.starts_with("<![CDATA[") && data.ends_with("]]>") {
+        let inner = data[9..data.len() - 3].trim_ascii()
+        if inner.starts_with("<") { return inner.to_vec() }
+        return decode_page(inner)?
+    }
+    if data.starts_with("<") { return bytes }
+    decode_page(data)?
+}
